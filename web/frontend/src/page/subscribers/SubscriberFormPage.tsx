@@ -24,6 +24,7 @@ import {
 } from './subscriberForm'
 import { BULK_CONCURRENCY, runLimited } from './bulk'
 import styles from './webconsole-style.module.css'
+import { useTranslation } from 'react-i18next'
 
 interface BulkFailure {
   ueId: string
@@ -55,6 +56,8 @@ export default function SubscriberFormPage() {
 
 function SubscriberFormView({ scope }: { scope: CoreScope }) {
   const navigate = useNavigate()
+  const { t, i18n } = useTranslation('subscribers')
+  const { t: tc } = useTranslation()
   const { ueId: editUeId, plmnId: editPlmnId } = useParams<{ ueId: string; plmnId: string }>()
   const isEditMode = Boolean(editUeId && editPlmnId)
   const [searchParams] = useSearchParams()
@@ -68,7 +71,9 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [progress, setProgress] = useState(0)
   const [bulkFailures, setBulkFailures] = useState<BulkFailure[]>([])
-  const bulkIds = useMemo(() => (isBulk ? bulkUeIds(form.ueId, count) : null), [isBulk, form.ueId, count])
+  // bulkUeIds' error is translated, so the language is a dependency too
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const bulkIds = useMemo(() => (isBulk ? bulkUeIds(form.ueId, count) : null), [isBulk, form.ueId, count, i18n.language])
 
   const { addError, addSuccess } = useNotifications()
 
@@ -80,11 +85,11 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
       const response = await scope.webconsole.getSubscriberByID(editUeId, editPlmnId)
       setForm(fromSubscription(response.data))
     } catch (error) {
-      setLoadError(extractWebconsoleErrorMessage(error, 'Failed to load subscriber'))
+      setLoadError(extractWebconsoleErrorMessage(error, t('loadFailed')))
     } finally {
       setIsLoading(false)
     }
-  }, [editUeId, editPlmnId, scope.webconsole])
+  }, [editUeId, editPlmnId, scope.webconsole, t])
 
   useEffect(() => {
     if (isEditMode) {
@@ -100,14 +105,14 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
     setBulkFailures([])
     const failed = await runLimited(ids, BULK_CONCURRENCY,
       (ueId) => scope.webconsole.postSubscriberByID(ueId, base.plmnID, { ...base, ueId }), setProgress)
-    return failed.map((f) => ({ ueId: f.item, message: extractWebconsoleErrorMessage(f.error, 'Failed to create') }))
+    return failed.map((f) => ({ ueId: f.item, message: extractWebconsoleErrorMessage(f.error, t('form.createFailed')) }))
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (isBulk) {
       if (typeof bulkIds === 'string' || bulkIds === null) {
-        addError(bulkIds ?? 'Invalid SUPI')
+        addError(bulkIds ?? t('form.invalidSupi'))
         return
       }
       setIsSaving(true)
@@ -118,7 +123,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
           return
         }
         setBulkFailures(failures)
-        addError(`Created ${bulkIds.length - failures.length} of ${bulkIds.length}; ${failures.length} failed (listed below)`)
+        addError(t('form.bulkPartial', { ok: bulkIds.length - failures.length, total: bulkIds.length, failed: failures.length }))
       } finally {
         setIsSaving(false)
       }
@@ -129,14 +134,14 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
       const subscription = toSubscription(form)
       if (isEditMode && editUeId && editPlmnId) {
         await scope.webconsole.putSubscriberByID(editUeId, editPlmnId, subscription)
-        addSuccess(`Updated ${subscription.ueId}`)
+        addSuccess(t('form.updated', { ueId: subscription.ueId }))
       } else {
         await scope.webconsole.postSubscriberByID(subscription.ueId, subscription.plmnID, subscription)
-        addSuccess(`Created ${subscription.ueId}`)
+        addSuccess(t('form.created', { ueId: subscription.ueId }))
       }
       navigate(`${scope.base}/subscribers`)
     } catch (error) {
-      addError(extractWebconsoleErrorMessage(error, 'Failed to save subscriber'))
+      addError(extractWebconsoleErrorMessage(error, t('form.saveFailed')))
     } finally {
       setIsSaving(false)
     }
@@ -157,13 +162,13 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
     }))
   }
 
-  const title = isEditMode ? 'Edit subscriber' : isBulk ? `Add ${count} subscribers` : 'Add subscriber'
+  const title = isEditMode ? t('form.titleEdit') : isBulk ? t('form.titleBulk', { count }) : t('add')
   const crumbs = [
     { label: scope.name, to: scope.base },
-    { label: 'Subscribers', to: `${scope.base}/subscribers` },
+    { label: tc('word.subscribers'), to: `${scope.base}/subscribers` },
     ...(isEditMode
-      ? [{ label: <span className="num">{editUeId}</span>, to: `${scope.base}/subscribers/${encodeURIComponent(editUeId!)}/${encodeURIComponent(editPlmnId!)}` }, { label: 'Edit' }]
-      : [{ label: isBulk ? `New (${count})` : 'New' }]),
+      ? [{ label: <span className="num">{editUeId}</span>, to: `${scope.base}/subscribers/${encodeURIComponent(editUeId!)}/${encodeURIComponent(editPlmnId!)}` }, { label: tc('action.edit') }]
+      : [{ label: isBulk ? t('form.crumbNewCount', { count }) : t('form.crumbNew') }]),
   ]
   const header = (
     <section className={styles.pageHeader}>
@@ -171,8 +176,8 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
         <h1 className={styles.title}>{title}</h1>
         <p className={styles.subtitle}>
           {isBulk
-            ? 'You fill in the first subscriber; the rest get the next IMSIs (+1 each) with every other field the same.'
-            : `A subscription in ${scope.name}’s UDR: identity and keys, the UE AMBR, and one or more slices with their DNN.`}
+            ? t('bulkHint')
+            : t('form.subtitle', { name: scope.name })}
         </p>
       </div>
     </section>
@@ -184,11 +189,11 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
         <div style={{ marginBottom: '0.75rem' }}><LabCoreTabs base={scope.base} label={scope.name} /></div>
         {header}
         <section className={styles.panel}>
-          <p className={styles.emptyState}>{isLoading ? 'Loading subscriber…' : loadError}</p>
+          <p className={styles.emptyState}>{isLoading ? t('loading') : loadError}</p>
         </section>
         {loadError && (
           <div>
-            <button type="button" className={styles.btn} onClick={() => navigate(`${scope.base}/subscribers`)}>Back to subscribers</button>
+            <button type="button" className={styles.btn} onClick={() => navigate(`${scope.base}/subscribers`)}>{t('backToList')}</button>
           </div>
         )}
       </AppLayout>
@@ -202,7 +207,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
 
         <form onSubmit={handleSubmit} className={styles.form}>
           <section className={styles.sec}>
-            <div className={styles.secH}><h2>Identity and authentication</h2><span className={styles.hint}>SUPI, PLMN and 5G-AKA keys (OPc)</span></div>
+            <div className={styles.secH}><h2>{t('identity')}</h2><span className={styles.hint}>{t('form.identityHint')}</span></div>
             <div className={styles.secB}>
                 <Field label="SUPI (IMSI)" required>
                   <input
@@ -217,7 +222,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
                     <p className={typeof bulkIds === 'string' ? styles.hintError : styles.hint}>
                       {typeof bulkIds === 'string'
                         ? bulkIds
-                        : `Creates ${count} subscribers, ${bulkIds?.[0]} to ${bulkIds?.[bulkIds.length - 1]}; every other field is the same for all of them.`}
+                        : t('form.bulkRange', { count, first: bulkIds?.[0], last: bulkIds?.[bulkIds.length - 1] })}
                     </p>
                   )}
                 </Field>
@@ -251,7 +256,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
                     onChange={(event) => setForm((current) => ({ ...current, gpsi: event.target.value }))}
                   />
                 </Field>
-                <Field label="Authentication Management Field (AMF)">
+                <Field label={t('field.amf')}>
                   <input
                     className={styles.input}
                     value={form.amf}
@@ -259,7 +264,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
                     required
                   />
                 </Field>
-                <Field label="Operator Code Value (OPc)" required>
+                <Field label={t('field.opc')} required>
                   <input
                     className={styles.input}
                     value={form.opValue}
@@ -275,7 +280,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
                     required
                   />
                 </Field>
-                <Field label="Permanent Authentication Key" required>
+                <Field label={t('form.permanentKey')} required>
                   <input
                     className={styles.input}
                     value={form.permanentKey}
@@ -287,9 +292,9 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
           </section>
 
           <section className={styles.sec}>
-            <div className={styles.secH}><h2>Subscribed UE AMBR</h2><span className={styles.hint}>aggregate bit rate across all sessions</span></div>
+            <div className={styles.secH}><h2>{t('ueAmbr')}</h2><span className={styles.hint}>{t('form.ambrHint')}</span></div>
             <div className={styles.secB}>
-                <Field label="Uplink" required>
+                <Field label={t('uplink')} required>
                   <input
                     className={styles.input}
                     placeholder="1 Gbps"
@@ -298,7 +303,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
                     required
                   />
                 </Field>
-                <Field label="Downlink" required>
+                <Field label={t('downlink')} required>
                   <input
                     className={styles.input}
                     placeholder="2 Gbps"
@@ -313,7 +318,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
             <section key={session.id} className={styles.sec}>
               <div className={styles.secH}>
                 <h2>S-NSSAI <span className="num">{snssaiKey(session.sst, session.sd)}</span></h2>
-                <span className={styles.hint}>slice {sessionIndex + 1} of {form.sessions.length}</span>
+                <span className={styles.hint}>{t('form.sliceOf', { n: sessionIndex + 1, total: form.sessions.length })}</span>
                 {form.sessions.length > 1 && (
                   <button
                     type="button"
@@ -323,7 +328,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
                       sessions: current.sessions.filter((item) => item.id !== session.id),
                     }))}
                   >
-                    Delete slice
+                    {t('form.deleteSlice')}
                   </button>
                 )}
               </div>
@@ -335,7 +340,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
                   <input className={styles.input} value={session.sd} onChange={(event) => updateSession(session.id, { sd: event.target.value })} />
                 </Field>
                 <div className={styles.fld}>
-                  <label htmlFor={`default-slice-${session.id}`}>Default S-NSSAI</label>
+                  <label htmlFor={`default-slice-${session.id}`}>{t('form.defaultSnssai')}</label>
                   <div className={styles.checkboxRow}>
                     <input
                       type="checkbox"
@@ -343,26 +348,26 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
                       checked={session.isDefaultSlice}
                       onChange={(event) => updateSession(session.id, { isDefaultSlice: event.target.checked })}
                     />
-                    <span>{session.isDefaultSlice ? 'Yes' : 'No'}</span>
+                    <span>{session.isDefaultSlice ? t('yes') : t('no')}</span>
                   </div>
                 </div>
               </div>
 
-              <div className={styles.subH}><h3>DNN configuration</h3><span className={styles.hint}>session AMBR, QoS and PDU session type</span></div>
+              <div className={styles.subH}><h3>{t('form.dnnConfig')}</h3><span className={styles.hint}>{t('form.dnnHint')}</span></div>
               <div className={styles.secB}>
                 <Field label="DNN" required>
                   <input className={styles.input} value={session.dnn} onChange={(event) => updateSession(session.id, { dnn: event.target.value })} required />
                 </Field>
-                <Field label="Uplink AMBR" required>
+                <Field label={t('form.uplinkAmbr')} required>
                   <input className={styles.input} value={session.ambrUplink} onChange={(event) => updateSession(session.id, { ambrUplink: event.target.value })} required />
                 </Field>
-                <Field label="Downlink AMBR" required>
+                <Field label={t('form.downlinkAmbr')} required>
                   <input className={styles.input} value={session.ambrDownlink} onChange={(event) => updateSession(session.id, { ambrDownlink: event.target.value })} required />
                 </Field>
-                <Field label="Default 5QI" required>
+                <Field label={t('form.default5qi')} required>
                   <input className={styles.input} value={session.fiveQi} onChange={(event) => updateSession(session.id, { fiveQi: event.target.value })} required />
                 </Field>
-                <Field label="ARP Priority">
+                <Field label={t('form.arpPriority')}>
                   <input className={styles.input} value={session.arpPriority} onChange={(event) => updateSession(session.id, { arpPriority: event.target.value })} />
                 </Field>
                 <Field label="PDU Session Type">
@@ -380,23 +385,23 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
               {session.showUpSecurity && (
                 <>
                   <div className={styles.subH}>
-                    <h3>UP security</h3>
-                    <span className={styles.hint}>user-plane integrity and ciphering</span>
+                    <h3>{t('form.upSecurity')}</h3>
+                    <span className={styles.hint}>{t('form.upSecurityHint')}</span>
                     <button
                       type="button"
                       className={`${styles.linkDanger} ${styles.headAction}`}
                       onClick={() => updateSession(session.id, { showUpSecurity: false, upIntegr: '', upConfid: '' })}
                     >
-                      Delete
+                      {tc('action.delete')}
                     </button>
                   </div>
                   <div className={styles.secB}>
-                    <Field label="UP Integrity">
+                    <Field label={t('form.upIntegrity')}>
                       <select className={styles.input} value={session.upIntegr} onChange={(event) => updateSession(session.id, { upIntegr: event.target.value })}>
                         {UP_SECURITY_OPTIONS.map((option) => <option key={option || 'none'} value={option}>{option || '—'}</option>)}
                       </select>
                     </Field>
-                    <Field label="UP Confidentiality">
+                    <Field label={t('form.upConfidentiality')}>
                       <select className={styles.input} value={session.upConfid} onChange={(event) => updateSession(session.id, { upConfid: event.target.value })}>
                         {UP_SECURITY_OPTIONS.map((option) => <option key={option || 'none'} value={option}>{option || '—'}</option>)}
                       </select>
@@ -408,47 +413,47 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
               {session.flowRules.map((rule, ruleIndex) => (
                 <div key={rule.id}>
                   <div className={styles.subH}>
-                    <h3>Flow rule {ruleIndex + 1}</h3>
-                    <span className={styles.hint}>IP filter, QoS and charging</span>
+                    <h3>{t('form.flowRule', { n: ruleIndex + 1 })}</h3>
+                    <span className={styles.hint}>{t('form.flowRuleHint')}</span>
                     <button
                       type="button"
                       className={`${styles.linkDanger} ${styles.headAction}`}
                       onClick={() => updateSession(session.id, { flowRules: session.flowRules.filter((item) => item.id !== rule.id) })}
                     >
-                      Delete
+                      {tc('action.delete')}
                     </button>
                   </div>
                   <div className={styles.secB}>
-                    <Field label="IP Filter" required>
+                    <Field label={t('form.ipFilter')} required>
                       <input className={styles.input} placeholder="permit out ip from any to any" value={rule.filter} onChange={(event) => updateFlowRule(session.id, rule.id, { filter: event.target.value })} required />
                     </Field>
-                    <Field label="Precedence" required>
+                    <Field label={t('form.precedence')} required>
                       <input className={styles.input} value={rule.precedence} onChange={(event) => updateFlowRule(session.id, rule.id, { precedence: event.target.value })} required />
                     </Field>
                     <Field label="5QI">
                       <input className={styles.input} value={rule.fiveQi} onChange={(event) => updateFlowRule(session.id, rule.id, { fiveQi: event.target.value })} />
                     </Field>
-                    <Field label="Uplink GBR">
+                    <Field label={t('form.uplinkGbr')}>
                       <input className={styles.input} value={rule.uplinkGbr} onChange={(event) => updateFlowRule(session.id, rule.id, { uplinkGbr: event.target.value })} />
                     </Field>
-                    <Field label="Downlink GBR">
+                    <Field label={t('form.downlinkGbr')}>
                       <input className={styles.input} value={rule.downlinkGbr} onChange={(event) => updateFlowRule(session.id, rule.id, { downlinkGbr: event.target.value })} />
                     </Field>
-                    <Field label="Uplink MBR">
+                    <Field label={t('form.uplinkMbr')}>
                       <input className={styles.input} value={rule.uplinkMbr} onChange={(event) => updateFlowRule(session.id, rule.id, { uplinkMbr: event.target.value })} />
                     </Field>
-                    <Field label="Downlink MBR">
+                    <Field label={t('form.downlinkMbr')}>
                       <input className={styles.input} value={rule.downlinkMbr} onChange={(event) => updateFlowRule(session.id, rule.id, { downlinkMbr: event.target.value })} />
                     </Field>
-                    <Field label="Charging Method">
+                    <Field label={t('form.chargingMethod')}>
                       <select className={styles.input} value={rule.chargingMethod} onChange={(event) => updateFlowRule(session.id, rule.id, { chargingMethod: event.target.value })}>
                         {CHARGING_METHODS.map((option) => <option key={option || 'none'} value={option}>{option || '—'}</option>)}
                       </select>
                     </Field>
-                    <Field label="Quota (monetary)">
+                    <Field label={t('form.quota')}>
                       <input className={styles.input} value={rule.quota} onChange={(event) => updateFlowRule(session.id, rule.id, { quota: event.target.value })} />
                     </Field>
-                    <Field label="Unit Cost (money per byte)">
+                    <Field label={t('form.unitCost')}>
                       <input className={styles.input} value={rule.unitCost} onChange={(event) => updateFlowRule(session.id, rule.id, { unitCost: event.target.value })} />
                     </Field>
                   </div>
@@ -462,7 +467,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
                     className={styles.btnAdd}
                     onClick={() => updateSession(session.id, { showUpSecurity: true, ...makeDefaultUpSecurity() })}
                   >
-                    + UP security
+                    {t('form.addUpSecurity')}
                   </button>
                 )}
                 <button
@@ -470,7 +475,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
                   className={styles.btnAdd}
                   onClick={() => updateSession(session.id, { flowRules: [...session.flowRules, makeFlowRuleBundle()] })}
                 >
-                  + Flow rule
+                  {t('form.addFlowRule')}
                 </button>
               </div>
             </section>
@@ -489,7 +494,7 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
           {bulkFailures.length > 0 && (
             <section className={styles.sec}>
               <div className={styles.secH}>
-                <h2>{bulkFailures.length} subscriber{bulkFailures.length === 1 ? '' : 's'} could not be created</h2>
+                <h2>{t('form.failedHeading', { count: bulkFailures.length })}</h2>
               </div>
               <ul className={styles.failureList}>
                 {bulkFailures.map((f) => <li key={f.ueId}><code>{f.ueId}</code>: {f.message}</li>)}
@@ -499,12 +504,12 @@ function SubscriberFormView({ scope }: { scope: CoreScope }) {
 
           <div className={styles.actionsRow}>
             <button type="button" className={styles.btn} onClick={() => navigate(`${scope.base}/subscribers`)} disabled={isSaving}>
-              {bulkFailures.length > 0 ? 'Back to subscribers' : 'Cancel'}
+              {bulkFailures.length > 0 ? t('backToList') : tc('action.cancel')}
             </button>
             <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={isSaving || (isBulk && typeof bulkIds === 'string')}>
               {isSaving
-                ? (isBulk ? `Creating ${progress}/${count}…` : 'Saving…')
-                : isEditMode ? 'Save' : isBulk ? `Create ${count}` : 'Create'}
+                ? (isBulk ? t('form.creatingProgress', { done: progress, total: count }) : t('form.saving'))
+                : isEditMode ? tc('action.save') : isBulk ? t('form.createCount', { count }) : tc('action.create')}
             </button>
           </div>
         </form>

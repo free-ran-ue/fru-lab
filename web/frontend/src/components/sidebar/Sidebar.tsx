@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { useTheme } from '../../theme'
+import { LANGS, useLang } from '../../i18n'
 import { useLab } from '../../lab/LabContext'
 import styles from './sidebar.module.css'
 
@@ -33,20 +35,22 @@ const ICONS = {
   guide: <Icon><path d="M2.5 3.5c2-.8 3.8-.6 5.5.6 1.7-1.2 3.5-1.4 5.5-.6v9c-2-.8-3.8-.6-5.5.6-1.7-1.2-3.5-1.4-5.5-.6zM8 4.1v9" /></Icon>,
   sun: <Icon><circle cx="8" cy="8" r="2.75" /><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06" /></Icon>,
   moon: <Icon><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" /></Icon>,
+  language: <Icon><circle cx="8" cy="8" r="5.5" /><path d="M2.5 8h11M8 2.5c1.7 1.6 2.5 3.4 2.5 5.5s-.8 3.9-2.5 5.5c-1.7-1.6-2.5-3.4-2.5-5.5S6.3 4.1 8 2.5z" /></Icon>,
   logout: <Icon><path d="M6 2.5H3v11h3M10 5l3 3-3 3M13 8H6" /></Icon>,
 }
 
+// label is a layout-namespace key ("nav.…"), or a name as is (a core's)
 interface NavItem { to: string; label: string; icon: ReactNode; end?: boolean; children?: { to: string; label: string; end?: boolean }[] }
 
 const ITEMS: NavItem[] = [
   {
-    to: '/', label: 'Overview', icon: ICONS.overview, end: true,
-    children: [{ to: '/events', label: 'Events' }, { to: '/logs', label: 'Logs' }],
+    to: '/', label: 'nav.overview', icon: ICONS.overview, end: true,
+    children: [{ to: '/events', label: 'nav.events' }, { to: '/logs', label: 'nav.logs' }],
   },
   // its sub-pages are filled in with the saved core networks (coreItem)
-  { to: '/core-network', label: 'Core Network', icon: ICONS.core },
-  { to: '/free-ran', label: 'free-ran (gNB)', icon: ICONS.ran },
-  { to: '/free-ue', label: 'free-ue (UE)', icon: ICONS.ue },
+  { to: '/core-network', label: 'nav.coreNetwork', icon: ICONS.core },
+  { to: '/free-ran', label: 'nav.ran', icon: ICONS.ran },
+  { to: '/free-ue', label: 'nav.ue', icon: ICONS.ue },
 ]
 
 // coreItem is Core Network (itself the list of cores) with a sub-page per
@@ -63,9 +67,9 @@ function coreItem(base: NavItem, cores: { id?: string; name: string }[]): NavIte
 }
 
 const TOOLS: NavItem[] = [
-  { to: '/images', label: 'Images', icon: ICONS.images },
-  { to: '/addresses', label: 'Addresses', icon: ICONS.addresses },
-  { to: '/guide', label: 'Guide', icon: ICONS.guide },
+  { to: '/images', label: 'nav.images', icon: ICONS.images },
+  { to: '/addresses', label: 'nav.addresses', icon: ICONS.addresses },
+  { to: '/guide', label: 'nav.guide', icon: ICONS.guide },
 ]
 
 const cls = ({ isActive }: { isActive: boolean }) => `${styles.item} ${isActive ? styles.active : ''}`
@@ -78,7 +82,11 @@ interface SidebarProps {
 // Item is one view; a view with sub-pages lists them under it. The view's
 // own row opens its own page (lit while it is open) and stays half-lit
 // while one of its sub-pages is.
-function Item({ to, label, icon, end, children }: NavItem) {
+function Item({ to, label: key, icon, end, children }: NavItem) {
+  const { t } = useTranslation('layout')
+  // a nav.… key is translated; a core's own name is shown as is
+  const tr = (k: string) => (k.startsWith('nav.') ? t(k as 'nav.overview') : k)
+  const label = tr(key)
   const { pathname } = useLocation()
   const here = end ? pathname === to : pathname === to || pathname === `${to}/`
   const inGroup = !here && children?.some((c) => (c.end ? pathname === c.to : pathname.startsWith(c.to)))
@@ -89,8 +97,8 @@ function Item({ to, label, icon, end, children }: NavItem) {
         <span className={styles.label}>{label}</span>
       </NavLink>
       {children?.map((c) => (
-        <NavLink key={c.to} to={c.to} end={c.end} className={subCls} title={`${label} · ${c.label}`}>
-          <span className={styles.label}>{c.label}</span>
+        <NavLink key={c.to} to={c.to} end={c.end} className={subCls} title={`${label} · ${tr(c.label)}`}>
+          <span className={styles.label}>{tr(c.label)}</span>
         </NavLink>
       ))}
     </>
@@ -101,32 +109,40 @@ function Item({ to, label, icon, end, children }: NavItem) {
 // theme and log-out buttons at the bottom, each an icon with its label.
 // Below 700px it collapses to icons only.
 export default function Sidebar({ onLogout }: SidebarProps) {
+  const { t } = useTranslation('layout')
   const lab = useLab()
   const [theme, toggleTheme] = useTheme()
-  const themeLabel = theme === 'dark' ? 'Light theme' : 'Dark theme'
+  const [lang, setLang] = useLang()
+  // the button names the other language, in that language
+  const other = LANGS.find((l) => l.id !== lang) ?? LANGS[0]
+  const themeLabel = theme === 'dark' ? t('nav.lightTheme') : t('nav.darkTheme')
   return (
-    <aside className={styles.bar} aria-label="Views">
-      <Link to="/" className={styles.brand} aria-label="fru-lab overview">
+    <aside className={styles.bar} aria-label={t('nav.views')}>
+      <Link to="/" className={styles.brand} aria-label={t('nav.overviewHome')}>
         <LogoMark size={27} />
         <span className={styles.brandName}>fru-lab</span>
       </Link>
-      <nav className={styles.group} aria-label="Lab">
-        <span className={styles.heading}>Lab</span>
+      <nav className={styles.group} aria-label={t('nav.lab')}>
+        <span className={styles.heading}>{t('nav.lab')}</span>
         {ITEMS.map((i) => <Item key={i.to} {...(i.to === '/core-network' ? coreItem(i, lab.coreNetworks.networks) : i)} />)}
       </nav>
-      <nav className={styles.group} aria-label="Tools">
-        <span className={styles.heading}>Tools</span>
+      <nav className={styles.group} aria-label={t('nav.tools')}>
+        <span className={styles.heading}>{t('nav.tools')}</span>
         {TOOLS.map((i) => <Item key={i.to} {...i} />)}
       </nav>
       <div className={styles.foot}>
+        <button type="button" className={styles.item} onClick={() => setLang(other.id)} title={`${t('nav.language')}: ${other.label}`} lang={other.id}>
+          {ICONS.language}
+          <span className={styles.label}>{other.label}</span>
+        </button>
         <button type="button" className={styles.item} onClick={toggleTheme} title={themeLabel}>
           {theme === 'dark' ? ICONS.sun : ICONS.moon}
           <span className={styles.label}>{themeLabel}</span>
         </button>
         {onLogout && (
-          <button type="button" className={styles.item} onClick={onLogout} title="Log out">
+          <button type="button" className={styles.item} onClick={onLogout} title={t('nav.logOut')}>
             {ICONS.logout}
-            <span className={styles.label}>Log out</span>
+            <span className={styles.label}>{t('nav.logOut')}</span>
           </button>
         )}
       </div>

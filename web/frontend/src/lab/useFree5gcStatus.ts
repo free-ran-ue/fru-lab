@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import i18n from '../i18n'
 import { api } from '../apiClient'
 import { useDeployTarget } from './useDeployTarget'
 import type { RequestDeployFree5gcTemplateEnum } from '../api'
@@ -12,9 +13,10 @@ export function useFree5gcStatus() {
   }), [])
 
   const formatSublabel = useCallback(
-    (serviceCount: number) => `Core Network · ${serviceCount} network functions`,
+    // translated on every poll, so it follows the language
+    (serviceCount: number) => i18n.t('free5gc.sublabel', { ns: 'core', n: serviceCount }),
     [],
   )
 
-  return useDeployTarget('core', 'free5GC Core', formatSublabel, deployApi)
+  return useDeployTarget('core', i18n.t('free5gc.label', { ns: 'core' }), formatSublabel, deployApi)
 }

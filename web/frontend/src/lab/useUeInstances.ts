@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../apiClient'
+import i18n from '../i18n'
 import type { UeProfile } from '../api'
 import { profileUeId } from './useProfiles'
 import type { NodeStatus } from './types'
@@ -91,7 +92,7 @@ export function useUeInstances({ profiles }: { profiles: UeProfile[] }) {
 
   const deployRow = useCallback(async (ueId: string, gnb?: string) => {
     const row = rows.find((r) => r.ueId === ueId)
-    if (!row?.profileId) throw new Error(`${ueId} has no UE profile to deploy from`)
+    if (!row?.profileId) throw new Error(i18n.t('lab.noUeProfile', { ns: 'ranue', id: ueId }))
     await api.deployUeProfileUp(row.profileId, gnb ? { gnb } : undefined)
   }, [rows])
 
@@ -139,7 +140,7 @@ export function useUeInstances({ profiles }: { profiles: UeProfile[] }) {
     try {
       const results = await Promise.allSettled(ueIds.map((ueId) => api.deployUeDown(ueId)))
       const failedCount = results.filter((r) => r.status === 'rejected').length
-      if (failedCount > 0) throw new Error(`Failed to stop ${failedCount} of ${ueIds.length} UE instance(s)`)
+      if (failedCount > 0) throw new Error(i18n.t('lab.stopManyFailed', { ns: 'ranue', failed: failedCount, total: ueIds.length }))
     } finally {
       await refreshInstances()
       setPendingInstances((current) => Object.fromEntries([...Object.entries(current), ...ueIds.map((id) => [id, false])]))

@@ -12,6 +12,7 @@ import { MAX_BULK_SUBSCRIBERS } from './subscriberForm'
 import { BULK_CONCURRENCY, runLimited } from './bulk'
 import { pageOf } from '../../components/pager/paging'
 import styles from './subscribers.module.css'
+import { useTranslation } from 'react-i18next'
 
 const PAGE_SIZES = [10, 50, 100]
 
@@ -21,6 +22,8 @@ export default function SubscribersPage() {
 
 function SubscribersView({ scope }: { scope: CoreScope }) {
   const navigate = useNavigate()
+  const { t } = useTranslation('subscribers')
+  const { t: tc } = useTranslation()
   const [subscribers, setSubscribers] = useState<Subscriber[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -57,12 +60,12 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
     } catch (error) {
       setLoadError(extractWebconsoleErrorMessage(
         error,
-        `Failed to reach the webconsole of ${scope.name}. Is it deployed?`,
+        t('list.loadError', { name: scope.name }),
       ))
     } finally {
       setIsLoading(false)
     }
-  }, [scope.webconsole, scope.name])
+  }, [scope.webconsole, scope.name, t])
 
   useEffect(() => {
     refresh()
@@ -124,10 +127,10 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
     // keep the ones that failed selected, so they can be retried
     setSelected(new Set(failed.map((f) => keyOf(f.item))))
     setBulkProgress(null)
-    if (targets.length > failed.length) addSuccess(`Deleted ${targets.length - failed.length} subscriber${targets.length - failed.length === 1 ? '' : 's'}`)
+    if (targets.length > failed.length) addSuccess(t('list.deletedMany', { count: targets.length - failed.length }))
     if (failed.length > 0) {
       const first = failed[0]
-      addError(`${failed.length} could not be deleted (still selected), e.g. ${first.item.ueId}: ${extractWebconsoleErrorMessage(first.error, 'Failed to delete')}`)
+      addError(t('list.deleteFailedSome', { count: failed.length, ueId: first.item.ueId, message: extractWebconsoleErrorMessage(first.error, t('list.deleteFailed')) }))
     }
     await refresh()
   }
@@ -140,10 +143,10 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
 
     try {
       await scope.webconsole.deleteSubscriberByID(subscriber.ueId, subscriber.plmnID)
-      addSuccess(`Deleted ${subscriber.ueId}`)
+      addSuccess(t('list.deleted', { ueId: subscriber.ueId }))
       await refresh()
     } catch (error) {
-      addError(extractWebconsoleErrorMessage(error, 'Failed to delete subscriber'))
+      addError(extractWebconsoleErrorMessage(error, t('list.deleteSubscriberFailed')))
     } finally {
       setDeletingUeId(null)
     }
@@ -151,39 +154,39 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
 
   return (
     <AppLayout
-      crumbs={[{ label: scope.name, to: scope.base }, { label: 'Subscribers' }]}
+      crumbs={[{ label: scope.name, to: scope.base }, { label: tc('word.subscribers') }]}
     >
       <div style={{ marginBottom: '0.75rem' }}><LabCoreTabs base={scope.base} label={scope.name} /></div>
 
       <section className={styles.header}>
-        <h1 className={styles.title}>Subscribers</h1>
-        <span className={styles.subtitle}>{scope.name} UDR via WebConsole</span>
+        <h1 className={styles.title}>{tc('word.subscribers')}</h1>
+        <span className={styles.subtitle}>{t('list.subtitle', { name: scope.name })}</span>
         <div className={styles.headerActions}>
           {selectedSubscribers.length > 0 && (
             <>
               <button type="button" className={styles.btn} onClick={() => setSelected(new Set())} disabled={isBulkDeleting}>
-                Clear selection
+                {t('list.clearSelection')}
               </button>
               <button type="button" className={`${styles.btn} ${styles.btnDanger}`} onClick={() => setIsConfirmingBulk(true)} disabled={isBulkDeleting}>
-                {isBulkDeleting ? `Deleting ${bulkProgress}/${selectedSubscribers.length}…` : `Delete selected (${selectedSubscribers.length})`}
+                {isBulkDeleting ? t('list.deletingProgress', { done: bulkProgress, total: selectedSubscribers.length }) : t('list.deleteSelected', { count: selectedSubscribers.length })}
               </button>
             </>
           )}
-          <button type="button" className={styles.btn} onClick={() => { setUeCount('2'); setIsAskingCount(true) }}>Add in bulk</button>
+          <button type="button" className={styles.btn} onClick={() => { setUeCount('2'); setIsAskingCount(true) }}>{t('addBulk')}</button>
           <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => navigate(`${scope.base}/subscribers/new`)}>
-            Add subscriber
+            {t('add')}
           </button>
         </div>
       </section>
 
       <section className={styles.panel}>
         <div className={styles.ph}>
-          <label htmlFor="sub-search" className={styles.phLabel}>Search</label>
+          <label htmlFor="sub-search" className={styles.phLabel}>{tc('action.search')}</label>
           <input
             id="sub-search"
             type="search"
             className={`${styles.inp} ${styles.search}`}
-            placeholder="UE ID, PLMN or GPSI"
+            placeholder={t('list.searchPlaceholder')}
             value={search}
             onChange={(event) => { setSearch(event.target.value); setPage(1) }}
           />
@@ -193,25 +196,25 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
             value={plmn}
             onChange={(event) => { setPlmn(event.target.value); setPage(1) }}
           >
-            <option value="">All PLMNs</option>
+            <option value="">{t('list.allPlmns')}</option>
             {plmns.map((id) => <option key={id} value={id}>{id}</option>)}
           </select>
           {!isLoading && !loadError && (
             <span className={`num ${styles.aux}`}>
               {isFiltered
-                ? `${filteredSubscribers.length.toLocaleString()} of ${subscribers.length.toLocaleString()} subscribers`
-                : `${subscribers.length.toLocaleString()} subscriber${subscribers.length === 1 ? '' : 's'}`}
-              {selectedSubscribers.length > 0 && ` · ${selectedSubscribers.length.toLocaleString()} selected`}
+                ? t('list.countFiltered', { shown: filteredSubscribers.length.toLocaleString(), total: subscribers.length.toLocaleString() })
+                : t('list.count', { count: subscribers.length, n: subscribers.length.toLocaleString() })}
+              {selectedSubscribers.length > 0 && ` · ${t('list.selected', { n: selectedSubscribers.length.toLocaleString() })}`}
             </span>
           )}
         </div>
 
         {isLoading ? (
-          <p className={styles.emptyState}>Loading subscribers…</p>
+          <p className={styles.emptyState}>{t('list.loading')}</p>
         ) : loadError ? (
           <p className={styles.emptyState}>{loadError}</p>
         ) : filteredSubscribers.length === 0 ? (
-          <p className={styles.emptyState}>No Subscription</p>
+          <p className={styles.emptyState}>{t('list.empty')}</p>
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.tbl}>
@@ -221,8 +224,8 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
                     <input
                       type="checkbox"
                       className={styles.chk}
-                      aria-label={isFiltered ? 'Select all matching subscribers' : 'Select all subscribers'}
-                      title={`Select all ${filteredSubscribers.length}${isFiltered ? ' matching' : ''}, on every page`}
+                      aria-label={isFiltered ? t('list.selectAllMatchingAria') : t('list.selectAllAria')}
+                      title={isFiltered ? t('list.selectAllMatchingTitle', { count: filteredSubscribers.length }) : t('list.selectAllTitle', { count: filteredSubscribers.length })}
                       checked={allMatchingSelected}
                       ref={(el) => { if (el) el.indeterminate = someMatchingSelected && !allMatchingSelected }}
                       onChange={() => setMany(filteredSubscribers, !allMatchingSelected)}
@@ -232,7 +235,7 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
                   <SortTh k="ueId" sort={sort} onSort={toggleSort}>UE ID</SortTh>
                   <SortTh k="plmn" sort={sort} onSort={toggleSort}>PLMN</SortTh>
                   <SortTh k="gpsi" sort={sort} onSort={toggleSort}>GPSI</SortTh>
-                  <th className={styles.right}>Actions</th>
+                  <th className={styles.right}>{t('list.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -244,7 +247,7 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
                         <input
                           type="checkbox"
                           className={styles.chk}
-                          aria-label={`Select ${subscriber.ueId}`}
+                          aria-label={t('list.select', { ueId: subscriber.ueId })}
                           checked={isSelected}
                           onChange={() => toggle(subscriber)}
                           disabled={isBulkDeleting}
@@ -259,7 +262,7 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
                           className={styles.lnk}
                           onClick={() => navigate(`${scope.base}/subscribers/${encodeURIComponent(subscriber.ueId)}/${encodeURIComponent(subscriber.plmnID)}`)}
                         >
-                          View
+                          {t('list.view')}
                         </button>
                         <span className={styles.sep} aria-hidden="true">|</span>
                         <button
@@ -267,7 +270,7 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
                           className={styles.lnk}
                           onClick={() => navigate(`${scope.base}/subscribers/${encodeURIComponent(subscriber.ueId)}/${encodeURIComponent(subscriber.plmnID)}/edit`)}
                         >
-                          Edit
+                          {tc('action.edit')}
                         </button>
                         <span className={styles.sep} aria-hidden="true">|</span>
                         <button
@@ -276,7 +279,7 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
                           onClick={() => setConfirmTarget(subscriber)}
                           disabled={deletingUeId === subscriber.ueId}
                         >
-                          {deletingUeId === subscriber.ueId ? 'Deleting…' : 'Delete'}
+                          {deletingUeId === subscriber.ueId ? t('list.deleting') : tc('action.delete')}
                         </button>
                       </td>
                     </tr>
@@ -289,9 +292,9 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
 
         {!isLoading && !loadError && filteredSubscribers.length > 0 && (
           <div className={styles.pager}>
-            <span className="num">{shown.from}–{shown.to} of {filteredSubscribers.length.toLocaleString()}</span>
+            <span className="num">{tc('pager.range', { from: shown.from, to: shown.to, total: filteredSubscribers.length.toLocaleString() })}</span>
             <div className={styles.pagerRight}>
-              <label htmlFor="rows-per-page">Rows per page</label>
+              <label htmlFor="rows-per-page">{t('list.rowsPerPage')}</label>
               <select
                 id="rows-per-page"
                 className={`${styles.inp} ${styles.pageSize}`}
@@ -300,12 +303,12 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
               >
                 {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
               </select>
-              <nav className={styles.pagerRight} aria-label="Pages">
-                <button type="button" className={styles.btn} aria-label="First page" onClick={() => setPage(1)} disabled={shown.page === 1}>«</button>
-                <button type="button" className={styles.btn} onClick={() => setPage(shown.page - 1)} disabled={shown.page === 1}>‹ Prev</button>
-                <span className={`num ${styles.pageOf}`}>Page {shown.page} / {shown.pages}</span>
-                <button type="button" className={styles.btn} onClick={() => setPage(shown.page + 1)} disabled={shown.page === shown.pages}>Next ›</button>
-                <button type="button" className={styles.btn} aria-label="Last page" onClick={() => setPage(shown.pages)} disabled={shown.page === shown.pages}>»</button>
+              <nav className={styles.pagerRight} aria-label={t('list.pages')}>
+                <button type="button" className={styles.btn} aria-label={t('list.firstPage')} onClick={() => setPage(1)} disabled={shown.page === 1}>«</button>
+                <button type="button" className={styles.btn} onClick={() => setPage(shown.page - 1)} disabled={shown.page === 1}>{tc('pager.prev')}</button>
+                <span className={`num ${styles.pageOf}`}>{tc('pager.page', { page: shown.page, pages: shown.pages })}</span>
+                <button type="button" className={styles.btn} onClick={() => setPage(shown.page + 1)} disabled={shown.page === shown.pages}>{tc('pager.next')}</button>
+                <button type="button" className={styles.btn} aria-label={t('list.lastPage')} onClick={() => setPage(shown.pages)} disabled={shown.page === shown.pages}>»</button>
               </nav>
             </div>
           </div>
@@ -315,35 +318,35 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
       <Modal
         isOpen={confirmTarget !== null}
         onClose={() => setConfirmTarget(null)}
-        title="Delete subscriber"
+        title={t('confirm.deleteTitle')}
         onSubmit={handleConfirmDelete}
       >
-        <p>Delete subscriber <strong>{confirmTarget?.ueId}</strong>? This cannot be undone.</p>
+        <p>{t('confirm.deleteBefore')}<strong>{confirmTarget?.ueId}</strong>{t('confirm.deleteAfter')}</p>
       </Modal>
 
       <Modal
         isOpen={isConfirmingBulk}
         onClose={() => setIsConfirmingBulk(false)}
-        title="Delete subscribers"
+        title={t('confirm.bulkTitle')}
         onSubmit={handleBulkDelete}
       >
         <p>
-          Delete <strong>{selectedSubscribers.length}</strong> subscriber{selectedSubscribers.length === 1 ? '' : 's'}
-          {selectedSubscribers.length > 0 && <> ({selectedSubscribers[0].ueId}{selectedSubscribers.length > 1 && <> … {selectedSubscribers[selectedSubscribers.length - 1].ueId}</>})</>}?
-          This cannot be undone.
+          {t('confirm.bulkBefore')}<strong>{selectedSubscribers.length}</strong>{t('confirm.bulkNoun', { count: selectedSubscribers.length })}
+          {selectedSubscribers.length > 0 && <> ({selectedSubscribers[0].ueId}{selectedSubscribers.length > 1 && <> … {selectedSubscribers[selectedSubscribers.length - 1].ueId}</>})</>}
+          {t('confirm.bulkAfter')}
         </p>
       </Modal>
 
       <Modal
         isOpen={isAskingCount}
         onClose={() => setIsAskingCount(false)}
-        title="Add subscribers"
+        title={t('count.title')}
         onSubmit={startAdd}
-        submitLabel="Continue"
+        submitLabel={t('count.continue')}
       >
         <form className={styles.countForm} onSubmit={(event) => { event.preventDefault(); startAdd() }}>
           <div className={styles.fld}>
-            <label htmlFor="ue-count">How many UEs?</label>
+            <label htmlFor="ue-count">{t('count.label')}</label>
             <div className={styles.unit}>
               <input
                 id="ue-count"
@@ -355,13 +358,13 @@ function SubscribersView({ scope }: { scope: CoreScope }) {
                 onChange={(event) => setUeCount(event.target.value)}
                 autoFocus
               />
-              <span>UEs, max {MAX_BULK_SUBSCRIBERS.toLocaleString()}</span>
+              <span>{t('count.unit', { max: MAX_BULK_SUBSCRIBERS.toLocaleString() })}</span>
             </div>
           </div>
           <p className={`${styles.hint} ${isCountValid ? '' : styles.hintBad}`}>
             {isCountValid
-              ? 'You fill in the first subscriber; the rest get the next IMSIs (+1 each) with every other field the same.'
-              : `Enter a whole number from 1 to ${MAX_BULK_SUBSCRIBERS.toLocaleString()}.`}
+              ? t('bulkHint')
+              : t('count.invalid', { max: MAX_BULK_SUBSCRIBERS.toLocaleString() })}
           </p>
         </form>
       </Modal>

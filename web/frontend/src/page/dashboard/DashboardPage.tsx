@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import AppLayout from '../../components/layout/AppLayout'
 import LabCanvas from '../../lab/canvas/LabCanvas'
 import { buildOverviewGraph } from '../../lab/canvas/graph'
 import { NodeIcon, type IconName } from '../../lab/canvas/icons'
 import { useEvents } from '../../lab/console/EventsContext'
+import { eventText } from '../../lab/console/events'
 import { useLab } from '../../lab/LabContext'
 import { clockOf, eventNode, eventSource, levelStatus } from '../../lab/console/eventSource'
 import { Actions, Button, Dot, KV, Section, Segmented, ui } from '../../lab/LabUi'
@@ -20,20 +22,22 @@ import { useStoredState } from '../../lab/useProfiles'
 import NodeInspector from '../../lab/workbench/NodeInspector'
 import empty from './empty-lab.module.css'
 
-const STEPS: { n: number; icon: IconName; title: string; text: string; to: string }[] = [
-  { n: 1, icon: 'core', title: 'Core Network', text: 'Deploy the lab free5GC from a template (Basic or ULCL), add more free5GC cores on this host, or add a core outside the lab under Core Network.', to: '/core-network' },
-  { n: 2, icon: 'gnb', title: 'free-ran', text: 'Save gNB profiles and bring up as many gNBs as you need, on the lab free5GC or pointed at any AMF and UPF you can reach.', to: '/free-ran' },
-  { n: 3, icon: 'ue', title: 'free-ue', text: 'Launch a UE from each UE profile onto the gNB you pick, then test its data path.', to: '/free-ue' },
+// each step's title and text are empty.<key>.title / .text
+const STEPS: { n: number; icon: IconName; key: 'core' | 'ran' | 'ue'; to: string }[] = [
+  { n: 1, icon: 'core', key: 'core', to: '/core-network' },
+  { n: 2, icon: 'gnb', key: 'ran', to: '/free-ran' },
+  { n: 3, icon: 'ue', key: 'ue', to: '/free-ue' },
 ]
 
 // EmptyLab is the overview before anything runs: the three steps.
 function EmptyLab() {
   const navigate = useNavigate()
+  const { t } = useTranslation('overview')
   return (
-    <section className={empty.wrap} aria-label="Get started">
+    <section className={empty.wrap} aria-label={t('empty.aria')}>
       <div className={empty.head}>
-        <h1>Nothing is running</h1>
-        <p>Bring the lab up in three steps. The topology, inspector and console appear here as soon as the first piece is deployed.</p>
+        <h1>{t('empty.title')}</h1>
+        <p>{t('empty.text')}</p>
       </div>
       <ol className={empty.steps}>
         {STEPS.map((s) => (
@@ -41,7 +45,7 @@ function EmptyLab() {
             <button type="button" className={empty.step} onClick={() => navigate(s.to)}>
               <span className={empty.num}>{s.n}</span>
               <span className={empty.icon}><svg width="27" height="27" viewBox="0 0 24 24" aria-hidden="true"><NodeIcon name={s.icon} x={0} y={0} size={24} /></svg></span>
-              <span className={empty.text}><b>{s.title}</b>{s.text}</span>
+              <span className={empty.text}><b>{t(`empty.${s.key}.title`)}</b>{t(`empty.${s.key}.text`)}</span>
               <span className={empty.go} aria-hidden="true">→</span>
             </button>
           </li>
@@ -58,6 +62,8 @@ function EmptyLab() {
 // sub-pages.
 export default function DashboardPage() {
   const navigate = useNavigate()
+  const { t } = useTranslation('overview')
+  const { t: tc } = useTranslation()
   const lab = useLab()
   const { ueLive, events } = useEvents()
   const [selected, setSelected] = useState<string | null>(null)
@@ -80,22 +86,23 @@ export default function DashboardPage() {
     const ues = lab.upUes.length
     const gnbs = lab.gnbs
     const cores = lab.upCores
+    const sep = t('tear.sep')
     const what = [
-      ues && `${ues} UE${ues === 1 ? '' : 's'}`,
-      gnbs.length && `${gnbs.length} gNB${gnbs.length === 1 ? '' : 's'}`,
-      lab.coreUp && 'the free5GC core',
-      cores.length && `the free5GC core network${cores.length === 1 ? '' : 's'} ${cores.map((c) => c.name).join(', ')}`,
-    ].filter(Boolean).join(', ')
-    if (!await confirm({ title: 'Tear down the whole lab?', message: <>This stops {what}, in that order. Their profiles stay; deploy them again any time.</>, confirmLabel: 'Tear down', danger: true })) return
+      ues && t('tear.ues', { count: ues }),
+      gnbs.length && t('tear.gnbs', { count: gnbs.length }),
+      lab.coreUp && t('tear.labCore'),
+      cores.length && t('tear.cores', { count: cores.length, names: cores.map((c) => c.name).join(sep) }),
+    ].filter(Boolean).join(sep)
+    if (!await confirm({ title: t('tear.confirmTitle'), message: <>{t('tear.confirmMessage', { what })}</>, confirmLabel: t('tear.button'), danger: true })) return
     try {
-      if (ues) { setTearing('Stopping UEs…'); await lab.ue.stopAll() }
-      for (const g of gnbs) { setTearing(`Stopping ${g.profileName}…`); await g.stop() }
-      if (lab.coreUp) { setTearing('Stopping the core…'); await lab.free5gc.stop() }
-      for (const c of cores) { setTearing(`Stopping ${c.name}…`); await c.stop() }
+      if (ues) { setTearing(t('tear.stoppingUes')); await lab.ue.stopAll() }
+      for (const g of gnbs) { setTearing(t('tear.stopping', { name: g.profileName })); await g.stop() }
+      if (lab.coreUp) { setTearing(t('tear.stoppingCore')); await lab.free5gc.stop() }
+      for (const c of cores) { setTearing(t('tear.stopping', { name: c.name })); await c.stop() }
       setSessions([])
-      addSuccess('The lab is torn down')
+      addSuccess(t('tear.done'))
     } catch (error) {
-      addError(extractErrorMessage(error, 'Tear down stopped part way'))
+      addError(extractErrorMessage(error, t('tear.failed')))
     } finally {
       setTearing(null)
     }
@@ -125,8 +132,8 @@ export default function DashboardPage() {
   const coresUp = lab.upCores.length > 0
   if (!lab.loaded || !(lab.coreUp || coresUp || lab.gnbUp || lab.ueUp || lab.coreNetworks.networks.some((n) => n.enabled && !isFree5gcCore(n)))) {
     return (
-      <AppLayout crumbs={[{ label: 'Overview' }]}>
-        {lab.loaded ? <EmptyLab /> : <p className={ui.empty}>Checking the lab…</p>}
+      <AppLayout crumbs={[{ label: t('page.overview') }]}>
+        {lab.loaded ? <EmptyLab /> : <p className={ui.empty}>{t('page.checking')}</p>}
       </AppLayout>
     )
   }
@@ -135,25 +142,25 @@ export default function DashboardPage() {
   // double-click on its node)
   function terminalButton(id: string) {
     if (!canShell(id)) return undefined
-    return <Section><Button kind="primary" small onClick={() => openTerminal(id)}>{sessions.includes(id) ? 'Show terminal' : 'Open terminal'}</Button><p className={ui.empty} style={{ padding: '0.375rem 0 0' }}>Tip: double-click the node.</p></Section>
+    return <Section><Button kind="primary" small onClick={() => openTerminal(id)}>{sessions.includes(id) ? tc('action.showTerminal') : tc('action.openTerminal')}</Button><p className={ui.empty} style={{ padding: '0.375rem 0 0' }}>{t('dash.tip')}</p></Section>
   }
 
   const graph = buildOverviewGraph(lab, ueLive)
   // every event, newest first (the Events page has them all, searchable)
   const recent = events.slice(-200).reverse()
-  const coreText = lab.gnbExternal && !lab.coreUp ? 'external' : lab.runningTemplate ? templateLabel(lab.runningTemplate) : 'off'
+  const coreText = lab.gnbExternal && !lab.coreUp ? t('dash.external') : lab.runningTemplate ? templateLabel(lab.runningTemplate) : t('dash.off')
   const withPdu = lab.ue.rows.filter((r) => r.status === 'running' && ueLive[r.ueId]?.ip).length
 
   const summary = (
     <>
-      <Section title="Lab">
+      <Section title={t('dash.lab')}>
         <KV rows={[
-          { k: 'Core', v: <><Dot status={lab.gnbExternal && !lab.coreUp ? 'running' : nodes.core.status} /> {coreText}</> },
-          { k: 'NFs healthy', v: lab.free5gc.networkFunctions.length ? `${lab.healthyNfs}/${lab.free5gc.networkFunctions.length}` : '—' },
-          ...lab.upCores.map((c) => ({ k: c.name, v: <><Dot status={c.status} /> {c.template ? templateLabel(c.template) : c.status}{c.networkFunctions.length ? ` · ${c.healthyNfs}/${c.networkFunctions.length} NF` : ''}</> })),
-          { k: 'gNBs running', v: lab.gnbs.length },
-          { k: 'UEs connected', v: `${ueCounts.running} / ${ueCounts.total}` },
-          { k: 'UEs with PDU session', v: withPdu },
+          { k: t('dash.core'), v: <><Dot status={lab.gnbExternal && !lab.coreUp ? 'running' : nodes.core.status} /> {coreText}</> },
+          { k: t('dash.nfsHealthy'), v: lab.free5gc.networkFunctions.length ? `${lab.healthyNfs}/${lab.free5gc.networkFunctions.length}` : '—' },
+          ...lab.upCores.map((c) => ({ k: c.name, v: <><Dot status={c.status} /> {c.template ? templateLabel(c.template) : t(`state.${c.status}`)}{c.networkFunctions.length ? ` · ${c.healthyNfs}/${c.networkFunctions.length} NF` : ''}</> })),
+          { k: t('dash.gnbsRunning'), v: lab.gnbs.length },
+          { k: t('dash.uesConnected'), v: `${ueCounts.running} / ${ueCounts.total}` },
+          { k: t('dash.uesWithPdu'), v: withPdu },
         ]} />
         <Actions>
           <Button small onClick={() => navigate('/core-network/lab')}>free5GC</Button>
@@ -161,17 +168,17 @@ export default function DashboardPage() {
           <Button small onClick={() => navigate('/free-ue')}>free-ue</Button>
         </Actions>
       </Section>
-      <Section><p className={ui.empty} style={{ padding: 0 }}>Select a node for its details and its own events.</p></Section>
-      <Section title="Events" aside={<button type="button" className={ui.linkBtn} onClick={() => navigate('/events')}>all {events.length} →</button>}>
+      <Section><p className={ui.empty} style={{ padding: 0 }}>{t('dash.selectHint')}</p></Section>
+      <Section title={tc('word.events')} aside={<button type="button" className={ui.linkBtn} onClick={() => navigate('/events')}>{t('dash.allEvents', { n: events.length })}</button>}>
         {recent.length === 0
-          ? <p className={ui.empty} style={{ padding: 0 }}>No events yet.</p>
+          ? <p className={ui.empty} style={{ padding: 0 }}>{t('dash.noEvents')}</p>
           : (
             <ul className={`${ui.list} ${ui.eventList}`}>
               {recent.map((e) => (
                 <li key={e.id}>
-                  <button type="button" onClick={() => setSelected(eventNode(e))} title={`${clockOf(e.t)} · ${e.text}`}>
+                  <button type="button" onClick={() => setSelected(eventNode(e))} title={`${clockOf(e.t)} · ${eventText(e)}`}>
                     <Dot status={levelStatus(e.level)} />
-                    <span className={ui.eventText}><b>{eventSource(lab, e)}</b> {e.text}</span>
+                    <span className={ui.eventText}><b>{eventSource(lab, e)}</b> {eventText(e)}</span>
                     <span>{new Date(e.t).toISOString().slice(11, 19)}</span>
                   </button>
                 </li>
@@ -183,11 +190,11 @@ export default function DashboardPage() {
   )
 
   return (
-    <AppLayout crumbs={[{ label: 'Overview' }]} fill>
+    <AppLayout crumbs={[{ label: t('page.overview') }]} fill>
       <Workbench
-        title="Overview"
-        actions={(lab.coreUp || coresUp || lab.gnbUp || lab.ueUp || tearing) ? <Button kind="danger" busy={Boolean(tearing)} title="Stop every UE, every gNB and every core fru-lab deployed" onClick={tearDown}>{tearing ?? 'Tear down'}</Button> : undefined}
-        status={<><Segmented value={view} options={[{ value: 'topology', label: 'Topology' }, { value: 'twin', label: 'Twin' }]} onChange={setView} /><span>core <b>{coreText}</b></span>{coresUp && <span>free5GC cores <b>{lab.upCores.length}</b></span>}<span>gNBs <b>{lab.gnbs.length}</b></span><span>UEs <b>{ueCounts.running}/{ueCounts.total}</b></span><span>PDU sessions <b>{withPdu}</b></span></>}
+        title={t('page.overview')}
+        actions={(lab.coreUp || coresUp || lab.gnbUp || lab.ueUp || tearing) ? <Button kind="danger" busy={Boolean(tearing)} title={t('tear.title')} onClick={tearDown}>{tearing ?? t('tear.button')}</Button> : undefined}
+        status={<><Segmented value={view} options={[{ value: 'topology', label: t('dash.topology') }, { value: 'twin', label: t('dash.twin') }]} onChange={setView} /><span>{t('dash.barCore')} <b>{coreText}</b></span>{coresUp && <span>{t('dash.barCores')} <b>{lab.upCores.length}</b></span>}<span>{t('dash.barGnbs')} <b>{lab.gnbs.length}</b></span><span>{t('dash.barUes')} <b>{ueCounts.running}/{ueCounts.total}</b></span><span>{t('dash.barPdu')} <b>{withPdu}</b></span></>}
         canvas={(
           <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
             <div style={{ position: 'relative', flex: '1 1 auto', minHeight: 0 }}>
@@ -195,7 +202,7 @@ export default function DashboardPage() {
                 ? <TwinView selectedId={selected} onSelect={setSelected} onOpen={(id) => { setSelected(id); if (canShell(id)) openTerminal(id) }} />
                 : (
                 <LabCanvas
-                  label="The lab: each connected UE on the radio to its gNB, every running gNB over N2 and N3 to its core, N6 out to the data network."
+                  label={t('page.canvasLabel')}
                   {...graph}
                   selectedId={selected}
                   onSelect={setSelected}

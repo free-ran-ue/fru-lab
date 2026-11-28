@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import i18n from '../../i18n'
 import Sidebar from '../sidebar/Sidebar'
 import { useApiLive } from './useApiLive'
 import { useLab } from '../../lab/LabContext'
@@ -27,11 +29,11 @@ interface AppLayoutProps {
 }
 
 function sectionOf(pathname: string): Crumb | null {
-  if (pathname.startsWith('/core-network')) return { label: 'Core Network', to: '/core-network' }
+  if (pathname.startsWith('/core-network')) return { label: i18n.t('crumb.coreNetwork', { ns: 'layout' }), to: '/core-network' }
   if (pathname.startsWith('/free-ran')) return { label: 'free-ran', to: '/free-ran' }
   if (pathname.startsWith('/free-ue')) return { label: 'free-ue', to: '/free-ue' }
-  if (pathname.startsWith('/logs') || pathname.startsWith('/events')) return { label: 'Overview', to: '/' }
-  if (pathname.startsWith('/images') || pathname.startsWith('/addresses') || pathname.startsWith('/guide')) return { label: 'Tools' }
+  if (pathname.startsWith('/logs') || pathname.startsWith('/events')) return { label: i18n.t('crumb.overview', { ns: 'layout' }), to: '/' }
+  if (pathname.startsWith('/images') || pathname.startsWith('/addresses') || pathname.startsWith('/guide')) return { label: i18n.t('crumb.tools', { ns: 'layout' }) }
   return null
 }
 
@@ -45,8 +47,9 @@ function useUtcClock(): string {
 }
 
 function Pill({ to, status, label, value }: { to: string; status: NodeStatus; label: string; value: string }) {
+  const { t } = useTranslation()
   return (
-    <Link to={to} className={styles.pill} title={`${label}: ${status}`}>
+    <Link to={to} className={styles.pill} title={`${label}: ${t(`status.${status}`)}`}>
       <i className={styles[`st_${status}`]} aria-hidden="true" />
       <span>{label}</span>
       <b>{value}</b>
@@ -57,6 +60,7 @@ function Pill({ to, status, label, value }: { to: string; status: NodeStatus; la
 // AppLayout is the workbench frame: the activity bar, a top bar with the
 // breadcrumb and the lab's live status, the view, and a status bar.
 export default function AppLayout({ crumbs, crumbExtra, headerActions, overlay, fill, children }: AppLayoutProps) {
+  const { t } = useTranslation('layout')
   const navigate = useNavigate()
   const live = useApiLive()
   const lab = useLab()
@@ -71,9 +75,9 @@ export default function AppLayout({ crumbs, crumbExtra, headerActions, overlay, 
     navigate('/login', { replace: true })
   }
 
-  const core = lab.gnbExternal && !lab.coreUp ? 'external' : lab.runningTemplate ?? 'off'
+  const core = lab.gnbExternal && !lab.coreUp ? t('bar.external') : lab.runningTemplate ?? t('bar.off')
   // how many gNBs run
-  const gnb = lab.gnbs.length === 0 ? 'off' : String(lab.gnbs.length)
+  const gnb = lab.gnbs.length === 0 ? t('bar.off') : String(lab.gnbs.length)
 
   return (
     <div className={styles.shell}>
@@ -81,7 +85,7 @@ export default function AppLayout({ crumbs, crumbExtra, headerActions, overlay, 
       <Sidebar onLogout={handleLogout} />
       <main className={`${styles.main} ${fill ? styles.mainFill : ''}`}>
         <header className={styles.bar}>
-          <nav aria-label="Breadcrumb" className={styles.crumbs}>
+          <nav aria-label={t('crumb.breadcrumb')} className={styles.crumbs}>
             <span className={styles.product}>fru-lab</span>
             {trail.map((c, i) => {
               const last = i === trail.length - 1
@@ -98,15 +102,15 @@ export default function AppLayout({ crumbs, crumbExtra, headerActions, overlay, 
           </nav>
           <div className={styles.barRight}>
             {headerActions}
-            <div className={styles.pills} aria-label="Lab status">
-              <Pill to="/core-network" status={lab.gnbExternal && !lab.coreUp ? 'running' : lab.nodes.core.status} label="core" value={core} />
-              <Pill to="/free-ran" status={lab.nodes.gnb.status} label="gnb" value={gnb} />
-              <Pill to="/free-ue" status={lab.nodes.ue.status} label="ue" value={`${lab.ueCounts.running}/${lab.ueCounts.total}`} />
+            <div className={styles.pills} aria-label={t('bar.labStatus')}>
+              <Pill to="/core-network" status={lab.gnbExternal && !lab.coreUp ? 'running' : lab.nodes.core.status} label={t('bar.core')} value={core} />
+              <Pill to="/free-ran" status={lab.nodes.gnb.status} label={t('bar.gnb')} value={gnb} />
+              <Pill to="/free-ue" status={lab.nodes.ue.status} label={t('bar.ue')} value={`${lab.ueCounts.running}/${lab.ueCounts.total}`} />
             </div>
             <span className={`num ${styles.dim}`}>{clock} UTC</span>
-            <span className={styles.live} title={live ? 'API connected' : 'API not answering'}>
+            <span className={styles.live} title={live ? t('bar.apiConnected') : t('bar.apiNotAnswering')}>
               <i className={live ? styles.st_running : styles.st_unhealthy} aria-hidden="true" />
-              {live ? 'api' : 'api down'}
+              {live ? t('bar.apiUp') : t('bar.apiDown')}
             </span>
             <span className={styles.dim}>{user}</span>
           </div>

@@ -7,6 +7,7 @@ import { WithCoreScope, type CoreScope } from '../../lab/core/coreScope'
 import { fromSubscription, snssaiKey, type SubscriberFormState } from './subscriberForm'
 import styles from './webconsole-style.module.css'
 import { SortTh, useSort } from '../../lab/sort'
+import { useTranslation } from 'react-i18next'
 
 // a numeric field as a number, so 10 sorts after 9
 const num = (v: unknown) => (v === '' || v === undefined || v === null || Number.isNaN(Number(v)) ? String(v ?? '') : Number(v))
@@ -46,6 +47,8 @@ export default function SubscriberViewPage() {
 
 function SubscriberDetailView({ scope }: { scope: CoreScope }) {
   const navigate = useNavigate()
+  const { t } = useTranslation('subscribers')
+  const { t: tc } = useTranslation()
   const { ueId, plmnId } = useParams<{ ueId: string; plmnId: string }>()
 
   const [form, setForm] = useState<SubscriberFormState | null>(null)
@@ -60,11 +63,11 @@ function SubscriberDetailView({ scope }: { scope: CoreScope }) {
       const response = await scope.webconsole.getSubscriberByID(ueId, plmnId)
       setForm(fromSubscription(response.data))
     } catch (error) {
-      setLoadError(extractWebconsoleErrorMessage(error, 'Failed to load subscriber'))
+      setLoadError(extractWebconsoleErrorMessage(error, t('loadFailed')))
     } finally {
       setIsLoading(false)
     }
-  }, [ueId, plmnId, scope.webconsole])
+  }, [ueId, plmnId, scope.webconsole, t])
 
   useEffect(() => {
     load()
@@ -83,7 +86,7 @@ function SubscriberDetailView({ scope }: { scope: CoreScope }) {
   })
 
   return (
-    <AppLayout crumbs={[{ label: scope.name, to: scope.base }, { label: 'Subscribers', to: `${scope.base}/subscribers` }, { label: <span className="num">{ueId}</span> }]}>
+    <AppLayout crumbs={[{ label: scope.name, to: scope.base }, { label: tc('word.subscribers'), to: `${scope.base}/subscribers` }, { label: <span className="num">{ueId}</span> }]}>
       <div style={{ marginBottom: '0.75rem' }}><LabCoreTabs base={scope.base} label={scope.name} /></div>
       <section className={styles.pageHeader}>
         <div className={styles.titleBlock}>
@@ -94,47 +97,47 @@ function SubscriberDetailView({ scope }: { scope: CoreScope }) {
           </p>
         </div>
         <div className={styles.headerActions}>
-          <button type="button" className={styles.btn} onClick={() => navigate(`${scope.base}/subscribers`)}>Back</button>
+          <button type="button" className={styles.btn} onClick={() => navigate(`${scope.base}/subscribers`)}>{tc('action.back')}</button>
           {!isLoading && !loadError && form && (
             <button
               type="button"
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={() => navigate(`${scope.base}/subscribers/${encodeURIComponent(ueId!)}/${encodeURIComponent(plmnId!)}/edit`)}
             >
-              Edit
+              {tc('action.edit')}
             </button>
           )}
         </div>
       </section>
 
       {isLoading ? (
-        <section className={styles.panel}><p className={styles.emptyState}>Loading subscriber…</p></section>
+        <section className={styles.panel}><p className={styles.emptyState}>{t('loading')}</p></section>
       ) : loadError ? (
         <section className={styles.panel}><p className={styles.emptyState}>{loadError}</p></section>
       ) : form ? (
         <>
-          <Panel title="Identity and authentication" meta="5G-AKA · OPc">
+          <Panel title={t('identity')} meta="5G-AKA · OPc">
             <KeyValueRows rows={[
               ['PLMN ID', `${form.plmnMcc}${form.plmnMnc}`],
               ['SUPI (IMSI)', form.ueId],
               ['GPSI (MSISDN)', form.gpsi],
-              ['Authentication Management Field (AMF)', form.amf],
-              ['Authentication Method', '5G_AKA'],
+              [t('field.amf'), form.amf],
+              [t('field.authMethod'), '5G_AKA'],
               ['K', form.permanentKey],
-              ['Operator Code Type', 'OPc'],
-              ['Operator Code Value (OPc)', form.opValue],
+              [t('field.opType'), 'OPc'],
+              [t('field.opc'), form.opValue],
               ['SQN', form.sequenceNumber],
             ]} />
           </Panel>
 
-          <Panel title="Subscribed UE AMBR">
+          <Panel title={t('ueAmbr')}>
             <KeyValueRows rows={[
-              ['Uplink', form.ambrUplink],
-              ['Downlink', form.ambrDownlink],
+              [t('uplink'), form.ambrUplink],
+              [t('downlink'), form.ambrDownlink],
             ]} />
           </Panel>
 
-          <Panel title="S-NSSAI and DNN configurations" meta={`${form.sessions.length} slice${form.sessions.length === 1 ? '' : 's'}`}>
+          <Panel title={t('view.snssaiDnn')} meta={t('view.slices', { count: form.sessions.length })}>
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead>
@@ -142,7 +145,7 @@ function SubscriberDetailView({ scope }: { scope: CoreScope }) {
                     <SortTh k="snssai" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>S-NSSAI</SortTh>
                     <SortTh k="sst" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>SST</SortTh>
                     <SortTh k="sd" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>SD</SortTh>
-                    <SortTh k="def" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>Default</SortTh>
+                    <SortTh k="def" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>{t('view.colDefault')}</SortTh>
                     <SortTh k="dnn" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>DNN</SortTh>
                     <SortTh k="ul" sort={sessionSort.sort} onSort={sessionSort.toggle} className={`${styles.th} ${styles.right}`}>UL AMBR</SortTh>
                     <SortTh k="dl" sort={sessionSort.sort} onSort={sessionSort.toggle} className={`${styles.th} ${styles.right}`}>DL AMBR</SortTh>
@@ -150,8 +153,8 @@ function SubscriberDetailView({ scope }: { scope: CoreScope }) {
                     <SortTh k="arp" sort={sessionSort.sort} onSort={sessionSort.toggle} className={`${styles.th} ${styles.right}`}>ARP</SortTh>
                     <SortTh k="pdu" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>PDU type</SortTh>
                     <SortTh k="ssc" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>SSC mode</SortTh>
-                    <SortTh k="integ" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>UP integrity</SortTh>
-                    <SortTh k="confid" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>UP confidentiality</SortTh>
+                    <SortTh k="integ" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>{t('view.colUpIntegrity')}</SortTh>
+                    <SortTh k="confid" sort={sessionSort.sort} onSort={sessionSort.toggle} className={styles.th}>{t('view.colUpConfidentiality')}</SortTh>
                   </tr>
                 </thead>
                 <tbody>
@@ -160,7 +163,7 @@ function SubscriberDetailView({ scope }: { scope: CoreScope }) {
                       <td className={styles.td}><span className={styles.tag}>{snssaiKey(session.sst, session.sd)}</span></td>
                       <td className={`${styles.td} num`}>{dash(session.sst)}</td>
                       <td className={`${styles.td} num`}>{dash(session.sd)}</td>
-                      <td className={styles.td}>{session.isDefaultSlice ? 'Yes' : 'No'}</td>
+                      <td className={styles.td}>{session.isDefaultSlice ? t('yes') : t('no')}</td>
                       <td className={styles.td}>{dash(session.dnn)}</td>
                       <td className={`${styles.td} num ${styles.right}`}>{dash(session.ambrUplink)}</td>
                       <td className={`${styles.td} num ${styles.right}`}>{dash(session.ambrDownlink)}</td>
@@ -177,9 +180,9 @@ function SubscriberDetailView({ scope }: { scope: CoreScope }) {
             </div>
           </Panel>
 
-          <Panel title="Flow rules" meta={`${flowRules.length} rule${flowRules.length === 1 ? '' : 's'}`}>
+          <Panel title={t('view.flowRules')} meta={t('view.rules', { count: flowRules.length })}>
             {flowRules.length === 0 ? (
-              <p className={styles.emptyState}>No flow rules.</p>
+              <p className={styles.emptyState}>{t('view.noFlowRules')}</p>
             ) : (
               <div className={styles.tableWrap}>
                 <table className={styles.table}>
@@ -187,16 +190,16 @@ function SubscriberDetailView({ scope }: { scope: CoreScope }) {
                     <tr>
                       <SortTh k="snssai" sort={ruleSort.sort} onSort={ruleSort.toggle} className={styles.th}>S-NSSAI</SortTh>
                       <SortTh k="dnn" sort={ruleSort.sort} onSort={ruleSort.toggle} className={styles.th}>DNN</SortTh>
-                      <SortTh k="filter" sort={ruleSort.sort} onSort={ruleSort.toggle} className={styles.th}>IP filter</SortTh>
-                      <SortTh k="prec" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>Precedence</SortTh>
+                      <SortTh k="filter" sort={ruleSort.sort} onSort={ruleSort.toggle} className={styles.th}>{t('view.colIpFilter')}</SortTh>
+                      <SortTh k="prec" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>{t('view.colPrecedence')}</SortTh>
                       <SortTh k="fiveQi" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>5QI</SortTh>
                       <SortTh k="ulGbr" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>UL GBR</SortTh>
                       <SortTh k="dlGbr" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>DL GBR</SortTh>
                       <SortTh k="ulMbr" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>UL MBR</SortTh>
                       <SortTh k="dlMbr" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>DL MBR</SortTh>
-                      <SortTh k="charging" sort={ruleSort.sort} onSort={ruleSort.toggle} className={styles.th}>Charging</SortTh>
-                      <SortTh k="quota" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>Quota</SortTh>
-                      <SortTh k="cost" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>Unit cost</SortTh>
+                      <SortTh k="charging" sort={ruleSort.sort} onSort={ruleSort.toggle} className={styles.th}>{t('view.colCharging')}</SortTh>
+                      <SortTh k="quota" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>{t('view.colQuota')}</SortTh>
+                      <SortTh k="cost" sort={ruleSort.sort} onSort={ruleSort.toggle} className={`${styles.th} ${styles.right}`}>{t('view.colUnitCost')}</SortTh>
                     </tr>
                   </thead>
                   <tbody>

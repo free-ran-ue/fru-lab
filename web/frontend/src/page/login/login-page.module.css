@@ -55,6 +55,7 @@
 
 /* Right: sign-in form. */
 .formPanel {
+  position: relative;
   flex: 1 1 26.25rem;
   min-width: 0;
   display: flex;
@@ -172,4 +173,24 @@
   .formPanel {
     padding: 2rem 1rem;
   }
+}
+
+/* the language switch, top right of the form side */
+.lang {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.lang:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { compareValues, nextSort, SortArrow, type SortState, type SortValue } from '../sort'
 import type { NodeStatus } from '../types'
 import { Dot } from '../LabUi'
@@ -40,6 +41,7 @@ interface Props {
 // item; the selected item's detail shows on the right.
 export default function ItemList({ label, columns, template, rows, selectedId, onSelect, head, empty, checked, onChecked, defaultSort }: Props) {
   // click a header: ascending, descending, back to the list's own order
+  const { t } = useTranslation('ranue')
   const [sort, setSort] = useState<SortState | null>(defaultSort ?? null)
   const ordered = useMemo(() => {
     if (!sort) return rows
@@ -77,7 +79,7 @@ export default function ItemList({ label, columns, template, rows, selectedId, o
                   checked={allTicked}
                   disabled={tickable.length === 0}
                   onChange={(e) => onChecked?.(e.target.checked ? new Set(tickable) : new Set())}
-                  aria-label="Tick every row"
+                  aria-label={t('list.tickAll')}
                 />
               )}
               <span />
@@ -111,7 +113,7 @@ export default function ItemList({ label, columns, template, rows, selectedId, o
                     title={typeof r.checkable === 'string' ? r.checkable : undefined}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => tick(r.id, e.target.checked)}
-                    aria-label={`Tick ${String(r.cells[0])}`}
+                    aria-label={t('list.tick', { name: String(r.cells[0]) })}
                   />
                 )}
                 <Dot status={r.status} />

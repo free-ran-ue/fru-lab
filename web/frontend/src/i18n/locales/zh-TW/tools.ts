@@ -1,0 +1,98 @@
+import type { Dict } from '../../dict'
+import type en from '../en/tools'
+
+// The tools namespace, Traditional Chinese: exactly the English keys.
+const tools: Dict<typeof en> = {
+  images: {
+    title: '映像',
+    subtitle: '本應用部署的 Docker 映像，固定為各模板的 tag。清除一個映像，下次部署時會重新拉取。',
+    onHost: '本機有 <n>{{present}} / {{total}}</n> 個',
+    clearAll: '全部清除',
+    refreshing: '重新整理中…',
+    pullMissing: '拉取缺少的映像 ({{count}})',
+    loading: '載入映像中…',
+    groupPulled: '已拉取 {{pulled}} / {{total}}',
+    group: {
+      free5gc: 'free5GC 核網',
+    },
+    col: {
+      image: '映像',
+      size: '大小',
+      created: '建立時間',
+      actions: '操作',
+    },
+    pulled: '已拉取',
+    notPulled: '未拉取',
+    pulling: '拉取中…',
+    update: '更新',
+    pull: '拉取',
+    clearing: '清除中…',
+    clearTitle: '清除映像',
+    clearText: '要從本機映像快取清除 <b>{{name}}</b> ({{image}}) 嗎？下次部署時會重新拉取。',
+    clearAllTitle: '清除全部映像',
+    clearAllText_one: '要從本機快取清除全部 {{count}} 個已拉取的映像嗎？下次部署時會逐一重新拉取。',
+    clearAllText_other: '要從本機快取清除全部 {{count}} 個已拉取的映像嗎？下次部署時會逐一重新拉取。',
+    toast: {
+      loadFailed: '無法載入映像',
+      pulledOne: '已拉取 {{name}}',
+      pullFailed: '無法拉取 {{name}}',
+      pullFailedShort: '拉取失敗',
+      pulledMissing_one: '已拉取 {{ok}} / {{count}} 個缺少的映像',
+      pulledMissing_other: '已拉取 {{ok}} / {{count}} 個缺少的映像',
+      pullMissingFailed: '有 {{failed}} 個拉取失敗，例如 {{first}}',
+      cleared: '已清除 {{name}}',
+      clearFailed: '無法清除 {{name}}',
+      clearAllFailed: '{{total}} 個映像中有 {{failed}} 個無法清除',
+      clearedAll: '已清除全部映像',
+    },
+  },
+  addresses: {
+    title: '位址',
+    pools: '位址池',
+    poolDetail: '位址池詳情',
+    col: {
+      pool: '位址池',
+      subnet: '子網路',
+      core: '核網',
+      leases: '租用',
+    },
+    shared: '共用',
+    empty: '沒有位址池。',
+    loading: '載入位址規劃中…',
+    noPool: '未選擇位址池。',
+    section: {
+      pool: '位址池',
+      ranges: '範圍',
+      reserved: '保留',
+      leases: '租用',
+    },
+    kv: {
+      purpose: '用途',
+      network: 'Docker 網路',
+      subnet: '子網路',
+      core: '核網',
+      sharedByAll: '所有 gNB 與 UE 共用',
+    },
+    th: {
+      range: '範圍',
+      first: '起始',
+      last: '結束',
+      address: '位址',
+      role: '角色',
+      owner: '持有者',
+      state: '狀態',
+      since: '起始時間',
+    },
+    noLeases: '這裡沒有任何位址被持有。',
+    inUse: '使用中',
+    kept: '保留',
+    keptNote: '保留的租用屬於已停止的 gNB：它下次部署時會拿回相同的位址。',
+    stat: {
+      pools: '位址池',
+      leases: '租用',
+      warnings: '警告',
+    },
+  },
+}
+
+export default tools

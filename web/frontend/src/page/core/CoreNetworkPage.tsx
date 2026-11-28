@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import LabCoreTabs from '../../lab/core/LabCoreTabs'
 import AppLayout from '../../components/layout/AppLayout'
@@ -22,6 +23,8 @@ const SHORT: Record<Free5gcTemplate, string> = { basic: 'Basic', ulcl: 'ULCL' }
 // inspector holds the deploy controls and each NF's status; the console
 // follows the selected NF's log.
 export default function CoreNetworkPage() {
+  const { t } = useTranslation('core')
+  const { t: tc } = useTranslation()
   const navigate = useNavigate()
   const lab = useLab()
   const { free5gc, nodes } = lab
@@ -35,7 +38,7 @@ export default function CoreNetworkPage() {
   const graph = buildCoreGraph({
     ...lab.labCore,
     id: ID.core,
-    sub: `${templateLabel(lab.runningTemplate ?? picked)}${coreStopped ? ' · stopped' : ''}`,
+    sub: `${templateLabel(lab.runningTemplate ?? picked)}${coreStopped ? ` · ${t('stopped')}` : ''}`,
     status: nodes.core.status,
     gnbs: lab.labGnbs.map((g) => ({ id: g.id, name: g.profileName, status: g.status })),
   })
@@ -46,19 +49,19 @@ export default function CoreNetworkPage() {
     try {
       if (coreStopped) {
         await free5gc.deploy(picked)
-        addSuccess(`free5GC ${SHORT[picked]} is starting`)
+        addSuccess(t('starting', { name: 'free5GC', template: SHORT[picked] }))
       } else {
         await free5gc.stop()
-        addSuccess('free5GC stopped')
+        addSuccess(t('stoppedToast', { name: 'free5GC' }))
       }
     } catch (error) {
-      addError(extractErrorMessage(error, 'Core network action failed'))
+      addError(extractErrorMessage(error, t('actionFailed')))
     }
   }
 
   const primary = (
     <Button kind={coreStopped ? 'primary' : 'danger'} busy={free5gc.isActionPending} disabled={Boolean(blocked)} title={blocked} onClick={toggleCore}>
-      {coreStopped ? `Deploy ${SHORT[picked]}` : 'Stop core'}
+      {coreStopped ? t('free5gc.deployTemplate', { template: SHORT[picked] }) : t('free5gc.stopCore')}
     </Button>
   )
 
@@ -68,24 +71,24 @@ export default function CoreNetworkPage() {
 
   const coreInspector = (
     <>
-      <InspectorHead icon="core" name="free5GC" sub="5G core network" status={nodes.core.status} />
-      <Section title="Deployment">
+      <InspectorHead icon="core" name="free5GC" sub={t('free5gc.sub')} status={nodes.core.status} />
+      <Section title={t('free5gc.deployment')}>
         {coreStopped && (
           <div style={{ marginBottom: '0.625rem' }}>
             <Segmented value={picked} options={FREE5GC_TEMPLATE_OPTIONS.map((o) => ({ value: o.value, label: SHORT[o.value] }))} onChange={setPicked} disabled={free5gc.isActionPending} />
           </div>
         )}
         <KV rows={[
-          { k: 'Template', v: `${templateLabel(template)}${coreStopped ? ' (preview)' : ''}` },
-          { k: 'NFs healthy', v: nfs.length ? `${lab.healthyNfs} / ${nfs.length}` : '—' },
-          { k: 'Last deployed', v: nodes.core.lastDeployed },
-          { k: 'Subscribers', v: <a href="/core-network/lab/subscribers" onClick={(e) => { e.preventDefault(); navigate('/core-network/lab/subscribers') }}>open</a> },
+          { k: tc('word.template'), v: coreStopped ? t('free5gc.preview', { template: templateLabel(template) }) : templateLabel(template) },
+          { k: t('free5gc.nfsHealthy'), v: nfs.length ? `${lab.healthyNfs} / ${nfs.length}` : '—' },
+          { k: tc('word.lastDeployed'), v: nodes.core.lastDeployed },
+          { k: tc('word.subscribers'), v: <a href="/core-network/lab/subscribers" onClick={(e) => { e.preventDefault(); navigate('/core-network/lab/subscribers') }}>{tc('action.open')}</a> },
         ]} />
         {blocked && <Hint>{blocked}</Hint>}
-        <Actions>{primary}{!coreStopped && <Button small onClick={() => showLogs(ID.core)}>Logs (all NFs)</Button>}</Actions>
+        <Actions>{primary}{!coreStopped && <Button small onClick={() => showLogs(ID.core)}>{t('free5gc.logsAll')}</Button>}</Actions>
       </Section>
       {nfs.length > 0 && (
-        <Section title="Network functions" aside={<span>{lab.healthyNfs}/{nfs.length}</span>}>
+        <Section title={t('networkFunctions')} aside={<span>{lab.healthyNfs}/{nfs.length}</span>}>
           <ul className={ui.list}>
             {nfs.map((nf) => (
               <li key={nf.name}>
@@ -101,7 +104,7 @@ export default function CoreNetworkPage() {
   // the core, its N2 / N3 endpoints and its DN all show the core's panel
   const inspector = !selected || selected === ID.core || selected.startsWith(`${ID.core}:`)
     ? coreInspector
-    : <NodeInspector id={selected} onLogs={() => showLogs(selected)} extra={selected.startsWith('nf:') ? <Section><Button small onClick={() => setSelected(null)}>Back to free5GC</Button></Section> : undefined} />
+    : <NodeInspector id={selected} onLogs={() => showLogs(selected)} extra={selected.startsWith('nf:') ? <Section><Button small onClick={() => setSelected(null)}>{t('free5gc.backTo', { name: 'free5GC' })}</Button></Section> : undefined} />
 
   return (
     <AppLayout crumbs={[{ label: 'free5GC' }]} fill>
@@ -110,7 +113,7 @@ export default function CoreNetworkPage() {
         status={<><LabCoreTabs base="/core-network/lab" label="free5GC" /><span>free5GC <b>{nodes.core.status}</b></span>{nfs.length > 0 && <span>NFs <b>{lab.healthyNfs}/{nfs.length}</b></span>}</>}
         canvas={(
           <LabCanvas
-            label="The lab free5GC as one node: N2 and N3 from the lab gNBs, N6 to its data network."
+            label={t('free5gc.labCanvas')}
             {...graph}
             selectedId={selected}
             onSelect={setSelected}

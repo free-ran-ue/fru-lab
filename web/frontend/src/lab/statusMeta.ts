@@ -1,3 +1,4 @@
+import i18n from '../i18n'
 import type { NodeStatus } from './types'
 
 export interface StatusMeta {
@@ -18,6 +19,7 @@ const STATUS_META: Record<NodeStatus, StatusMeta> = {
   stopped: { text: 'Stopped', color: 'var(--idle-ink)', bg: 'var(--idle-bg)', border: 'var(--idle-bg)', dot: 'var(--chrome-muted)' },
 }
 
+// text is in the current language
 export function getStatusMeta(status: NodeStatus): StatusMeta {
-  return STATUS_META[status]
+  return { ...STATUS_META[status], text: i18n.t(`status.${status}`) }
 }

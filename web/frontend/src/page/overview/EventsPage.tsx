@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import AppLayout from '../../components/layout/AppLayout'
 import { useEvents } from '../../lab/console/EventsContext'
-import type { LabEvent } from '../../lab/console/events'
+import { eventText, type LabEvent } from '../../lab/console/events'
 import { clockOf, eventNode, eventSource, levelStatus, nodeLabel } from '../../lab/console/eventSource'
 import { useLab } from '../../lab/LabContext'
 import { Button, Dot, Segmented, ui } from '../../lab/LabUi'
@@ -18,6 +19,8 @@ type Level = 'all' | 'error' | 'warn'
 // matches the text, the source and the UE; a source can be picked to see
 // only its events; every column sorts (newest first to start).
 export default function EventsPage() {
+  const { t, i18n } = useTranslation('overview')
+  const { t: tc } = useTranslation()
   const lab = useLab()
   const { events, clear } = useEvents()
   const [query, setQuery] = useState('')
@@ -27,19 +30,20 @@ export default function EventsPage() {
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
     return events
-      .map((e) => ({ e, source: eventSource(lab, e) }))
-      .filter(({ e, source }) =>
+      .map((e) => ({ e, source: eventSource(lab, e), text: eventText(e) }))
+      .filter(({ e, source, text }) =>
         (level === 'all' || (level === 'error' ? e.level === 'error' : e.level === 'error' || e.level === 'warn'))
         && (!node || eventNode(e) === node)
-        && (!q || e.text.toLowerCase().includes(q) || source.toLowerCase().includes(q) || (e.ue?.id ?? '').includes(q) || (e.ue?.ip ?? '').includes(q)))
+        && (!q || text.toLowerCase().includes(q) || source.toLowerCase().includes(q) || (e.ue?.id ?? '').includes(q) || (e.ue?.ip ?? '').includes(q)))
+    // the language too: the text searched is the one shown
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, query, level, node, lab.gnbs, lab.coreNetworks.networks])
+  }, [events, query, level, node, lab.gnbs, lab.coreNetworks.networks, i18n.language])
 
-  const { sorted, sort, toggle } = useSort<{ e: LabEvent; source: string }>(rows, {
+  const { sorted, sort, toggle } = useSort<{ e: LabEvent; source: string; text: string }>(rows, {
     time: (r) => r.e.t,
     level: (r) => ['error', 'warn', 'ok', 'info'].indexOf(r.e.level),
     source: (r) => r.source,
-    text: (r) => r.e.text,
+    text: (r) => r.text,
   }, { key: 'time', dir: 'desc' })
   const shown = sorted.slice(0, MAX_ROWS)
 
@@ -53,53 +57,53 @@ export default function EventsPage() {
   }
 
   return (
-    <AppLayout crumbs={[{ label: 'Events' }]} fill>
+    <AppLayout crumbs={[{ label: t('page.events') }]} fill>
       <Workbench
-        title="Events"
-        status={<><span>events <b>{events.length}</b></span><span>errors <b>{counts.error}</b></span><span>warnings <b>{counts.warn}</b></span></>}
+        title={t('page.events')}
+        status={<><span>{t('events.count')} <b>{events.length}</b></span><span>{t('events.errors')} <b>{counts.error}</b></span><span>{t('events.warnings')} <b>{counts.warn}</b></span></>}
         body={(
           <div className={styles.page}>
             <div className={styles.bar}>
-              <input className={`${ui.select} ${styles.search}`} placeholder="search the text, the source, a UE or its IP" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search events" autoFocus />
-              <Segmented value={level} options={[{ value: 'all', label: 'All' }, { value: 'warn', label: `Warnings+ ${counts.warn + counts.error}` }, { value: 'error', label: `Errors ${counts.error}` }]} onChange={setLevel} />
+              <input className={`${ui.select} ${styles.search}`} placeholder={t('events.placeholder')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('events.searchAria')} autoFocus />
+              <Segmented value={level} options={[{ value: 'all', label: tc('filter.all') }, { value: 'warn', label: t('events.warningsPlus', { n: counts.warn + counts.error }) }, { value: 'error', label: t('events.errorsN', { n: counts.error }) }]} onChange={setLevel} />
               {node && (
                 <span className={styles.chip}>
-                  only {nodeLabel(lab, node)}
-                  <button type="button" onClick={() => setNode(null)} aria-label="Show every source">×</button>
+                  {t('events.only', { name: nodeLabel(lab, node) })}
+                  <button type="button" onClick={() => setNode(null)} aria-label={t('events.showEvery')}>×</button>
                 </span>
               )}
               <span className={styles.push} />
-              <span className={styles.count}>{rows.length === events.length ? `${rows.length} events` : `${rows.length} of ${events.length} match`}</span>
-              <Button small onClick={clear}>Clear</Button>
+              <span className={styles.count}>{rows.length === events.length ? t('events.total', { n: rows.length }) : t('events.match', { n: rows.length, total: events.length })}</span>
+              <Button small onClick={clear}>{tc('action.clear')}</Button>
             </div>
             <div className={styles.scroll}>
               {shown.length === 0
-                ? <p className={ui.empty}>{events.length ? 'Nothing matches.' : 'No events yet. They appear as the cores, gNBs and UEs come up.'}</p>
+                ? <p className={ui.empty}>{events.length ? t('events.nothing') : t('events.none')}</p>
                 : (
                   <table className={styles.tbl}>
                     <thead>
                       <tr>
-                        <SortTh k="time" sort={sort} onSort={toggle} className={styles.time}>Time (UTC)</SortTh>
-                        <SortTh k="level" sort={sort} onSort={toggle} className={styles.level}>Level</SortTh>
-                        <SortTh k="source" sort={sort} onSort={toggle} className={styles.source}>Source</SortTh>
-                        <SortTh k="text" sort={sort} onSort={toggle}>Event</SortTh>
+                        <SortTh k="time" sort={sort} onSort={toggle} className={styles.time}>{t('events.time')}</SortTh>
+                        <SortTh k="level" sort={sort} onSort={toggle} className={styles.level}>{t('events.level')}</SortTh>
+                        <SortTh k="source" sort={sort} onSort={toggle} className={styles.source}>{t('events.source')}</SortTh>
+                        <SortTh k="text" sort={sort} onSort={toggle}>{t('events.event')}</SortTh>
                       </tr>
                     </thead>
                     <tbody>
-                      {shown.map(({ e, source }) => (
+                      {shown.map(({ e, source, text }) => (
                         <tr key={e.id} className={e.level === 'error' ? styles.err : e.level === 'warn' ? styles.warn : undefined}>
                           <td className={styles.time}>{clockOf(e.t)}</td>
-                          <td className={styles.level}><Dot status={levelStatus(e.level)} /> {e.level}</td>
+                          <td className={styles.level}><Dot status={levelStatus(e.level)} /> {t(`level.${e.level}`)}</td>
                           <td className={styles.source}>
-                            <button type="button" className={styles.srcBtn} title="Show only this source" onClick={() => setNode(eventNode(e) === node ? null : eventNode(e))}>{mark(source)}</button>
+                            <button type="button" className={styles.srcBtn} title={t('events.showOnly')} onClick={() => setNode(eventNode(e) === node ? null : eventNode(e))}>{mark(source)}</button>
                           </td>
-                          <td>{mark(e.text)}{e.ue?.ip && <span className={styles.ip}> · {mark(e.ue.ip)}</span>}</td>
+                          <td>{mark(text)}{e.ue?.ip && <span className={styles.ip}> · {mark(e.ue.ip)}</span>}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 )}
-              {sorted.length > MAX_ROWS && <p className={ui.empty}>Showing {MAX_ROWS} of {sorted.length}. Search to narrow it down.</p>}
+              {sorted.length > MAX_ROWS && <p className={ui.empty}>{t('events.showing', { max: MAX_ROWS, total: sorted.length })}</p>}
             </div>
           </div>
         )}

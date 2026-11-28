@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { NodeStatus } from '../types'
 import { NodeIcon, type IconName } from './icons'
 import styles from './lab-canvas.module.css'
@@ -104,6 +105,7 @@ const RING: Record<NodeStatus, string> = {
 // card. Running nodes breathe, deploying ones spin, and packets flow along
 // links whose both ends are up.
 export default function LabCanvas({ nodes, links, frames = [], notes = [], selectedId, onSelect, onOpen, overlay, label }: LabCanvasProps) {
+  const { t } = useTranslation('overview')
   const wrapRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [view, setView] = useState<View>({ k: 1, tx: 0, ty: 0 })
@@ -244,7 +246,7 @@ export default function LabCanvas({ nodes, links, frames = [], notes = [], selec
                 data-node
                 role="button"
                 tabIndex={0}
-                aria-label={`${f.label}${f.status ? `, ${f.status}` : ''}`}
+                aria-label={`${f.label}${f.status ? `, ${t(`state.${f.status}`)}` : ''}`}
                 aria-pressed={on}
                 className={`${styles.frame} ${on ? styles.on : ''} ${f.ghost ? styles.ghost : ''}`}
                 onClick={() => onSelect(f.id)}
@@ -303,7 +305,7 @@ export default function LabCanvas({ nodes, links, frames = [], notes = [], selec
                 data-node
                 role="button"
                 tabIndex={0}
-                aria-label={`${n.label}${n.status ? `, ${n.status}` : ''}`}
+                aria-label={`${n.label}${n.status ? `, ${t(`state.${n.status}`)}` : ''}`}
                 aria-pressed={on}
                 className={`${styles.node} ${on ? styles.on : ''} ${n.ghost ? styles.ghost : ''} ${n.status ? styles[`st_${n.status}`] : ''}`}
                 onClick={() => onSelect(n.id)}
@@ -338,13 +340,13 @@ export default function LabCanvas({ nodes, links, frames = [], notes = [], selec
       {overlay && <div className={styles.overlay} data-no-pan>{overlay}</div>}
 
       <div className={styles.zoom} data-no-pan>
-        <button type="button" onClick={() => zoomAt(1.2, size.w / 2, size.h / 2)} aria-label="Zoom in">+</button>
-        <button type="button" onClick={() => zoomAt(1 / 1.2, size.w / 2, size.h / 2)} aria-label="Zoom out">−</button>
-        <button type="button" onClick={fit} aria-label="Fit to screen" title="Fit">
+        <button type="button" onClick={() => zoomAt(1.2, size.w / 2, size.h / 2)} aria-label={t('canvas.zoomIn')}>+</button>
+        <button type="button" onClick={() => zoomAt(1 / 1.2, size.w / 2, size.h / 2)} aria-label={t('canvas.zoomOut')}>−</button>
+        <button type="button" onClick={fit} aria-label={t('canvas.fitAria')} title={t('canvas.fit')}>
           <svg viewBox="0 0 16 16" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg>
         </button>
       </div>
-      <div className={styles.hint} aria-hidden="true">drag to pan · scroll to zoom · click a node</div>
+      <div className={styles.hint} aria-hidden="true">{t('canvas.hint')}</div>
 
     </div>
   )

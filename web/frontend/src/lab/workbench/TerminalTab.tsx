@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
+import { useTranslation } from 'react-i18next'
+import i18n from '../../i18n'
 import { buildTerminalUrl } from '../terminalSocket'
 import styles from './console.module.css'
 
@@ -9,6 +11,7 @@ import styles from './console.module.css'
 // (`instance` is the node id: ue:<imsi> or gnb-<profileId>). When the shell
 // ends (exit, or the UE stops) it calls onExit, so its dock can close it.
 export default function TerminalTab({ instance, onExit }: { instance: string | null; onExit?: () => void }) {
+  const { t } = useTranslation('overview')
   const ref = useRef<HTMLDivElement>(null)
   const exitRef = useRef(onExit)
   exitRef.current = onExit
@@ -40,7 +43,7 @@ export default function TerminalTab({ instance, onExit }: { instance: string | n
     let ours = false
     socket.onclose = () => {
       if (ours) return
-      term.write('\r\n[session ended]\r\n')
+      term.write(`\r\n${i18n.t('terminal.ended', { ns: 'overview' })}\r\n`)
       if (exitRef.current) exitRef.current()
     }
     const input = term.onData((d) => { if (socket.readyState === WebSocket.OPEN) socket.send(d) })
@@ -56,6 +59,6 @@ export default function TerminalTab({ instance, onExit }: { instance: string | n
     }
   }, [instance])
 
-  if (!instance) return <p className={styles.empty}>Select a running UE or gNB to open a shell in its container.</p>
+  if (!instance) return <p className={styles.empty}>{t('terminal.empty')}</p>
   return <div className={styles.term} ref={ref} />
 }

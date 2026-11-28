@@ -9,6 +9,7 @@ import type {
   SubscribedSnssaiInfo,
   Subscription,
 } from '../../webconsoleApi'
+import i18n from '../../i18n'
 
 let nextRowId = 0
 function makeRowId(): string {
@@ -397,15 +398,15 @@ export const MAX_BULK_SUBSCRIBERS = 10000
 // error message. BigInt keeps 15-digit IMSIs exact.
 export function bulkUeIds(first: string, count: number): string[] | string {
   const match = /^imsi-(\d{5,15})$/.exec(first.trim())
-  if (!match) return 'SUPI must look like imsi-208930000000001'
+  if (!match) return i18n.t('bulkIds.badSupi', { ns: 'subscribers' })
   if (!Number.isInteger(count) || count < 1 || count > MAX_BULK_SUBSCRIBERS) {
-    return `Number of UEs must be between 1 and ${MAX_BULK_SUBSCRIBERS}`
+    return i18n.t('bulkIds.badCount', { ns: 'subscribers', max: MAX_BULK_SUBSCRIBERS })
   }
   const digits = match[1]
   const start = BigInt(digits)
   const last = start + BigInt(count - 1)
   if (last.toString().length > digits.length) {
-    return `${count} UEs from ${first.trim()} would run past ${'9'.repeat(digits.length)}`
+    return i18n.t('bulkIds.overflow', { ns: 'subscribers', n: count, first: first.trim(), last: '9'.repeat(digits.length) })
   }
   return Array.from({ length: count }, (_, i) => `imsi-${(start + BigInt(i)).toString().padStart(digits.length, '0')}`)
 }

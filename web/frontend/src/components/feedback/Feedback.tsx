@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import styles from './feedback.module.css'
 
@@ -25,6 +26,7 @@ export interface ConfirmOptions {
 const FeedbackContext = createContext<FeedbackApi | null>(null)
 
 function ToastItem({ t, onClose }: { t: Toast; onClose: (id: number) => void }) {
+  const { t: tr } = useTranslation()
   useEffect(() => {
     const timer = window.setTimeout(() => onClose(t.id), TOAST_MS)
     return () => window.clearTimeout(timer)
@@ -33,7 +35,7 @@ function ToastItem({ t, onClose }: { t: Toast; onClose: (id: number) => void }) 
     <div className={`${styles.toast} ${styles[`toast_${t.kind}`]}`} role={t.kind === 'error' ? 'alert' : 'status'}>
       <span className={styles.toastMark} aria-hidden="true" />
       <p className={styles.toastText}>{t.message}</p>
-      <button type="button" className={styles.toastClose} onClick={() => onClose(t.id)} aria-label="Dismiss">×</button>
+      <button type="button" className={styles.toastClose} onClick={() => onClose(t.id)} aria-label={tr('action.dismiss')}>×</button>
       <span className={styles.toastTimer} style={{ animationDuration: `${TOAST_MS}ms` }} aria-hidden="true" />
     </div>
   )
@@ -44,6 +46,7 @@ function ToastItem({ t, onClose }: { t: Toast; onClose: (id: number) => void }) 
 interface Pending extends ConfirmOptions { resolve: (ok: boolean) => void }
 
 function ConfirmDialog({ p, onDone }: { p: Pending; onDone: (ok: boolean) => void }) {
+  const { t } = useTranslation()
   const ok = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     ok.current?.focus()
@@ -60,8 +63,8 @@ function ConfirmDialog({ p, onDone }: { p: Pending; onDone: (ok: boolean) => voi
         <h2 id="confirm-title" className={styles.dialogTitle}>{p.title}</h2>
         {p.message && <div className={styles.dialogBody}>{p.message}</div>}
         <div className={styles.dialogActions}>
-          <button type="button" className={styles.btn} onClick={() => onDone(false)}>Cancel</button>
-          <button ref={ok} type="button" className={`${styles.btn} ${p.danger ? styles.btnDanger : styles.btnPrimary}`} onClick={() => onDone(true)}>{p.confirmLabel ?? 'Confirm'}</button>
+          <button type="button" className={styles.btn} onClick={() => onDone(false)}>{t('action.cancel')}</button>
+          <button ref={ok} type="button" className={`${styles.btn} ${p.danger ? styles.btnDanger : styles.btnPrimary}`} onClick={() => onDone(true)}>{p.confirmLabel ?? t('action.confirm')}</button>
         </div>
       </div>
     </div>

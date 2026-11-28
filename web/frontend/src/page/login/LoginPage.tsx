@@ -5,15 +5,20 @@ import { useNavigate } from 'react-router-dom'
 import { LogoMark } from '../../components/sidebar/Sidebar'
 import logoBanner from '../../assets/frulab-logo.png'
 import styles from './login-page.module.css'
+import { useTranslation } from 'react-i18next'
+import { LANGS, useLang } from '../../i18n'
 
 // FEATURES are the brand panel's three lines under the banner.
 const FEATURES = [
-  { title: 'Deploy a 5G lab', text: 'free5GC, gNB and UEs on Docker in one click.' },
-  { title: 'Manage subscribers', text: 'Add, edit and bulk-create UEs through the free5GC webconsole.' },
-  { title: 'Watch it run', text: 'Live status, container logs and a terminal into every UE.' },
-]
+  { title: 'login.feature1Title', text: 'login.feature1Text' },
+  { title: 'login.feature2Title', text: 'login.feature2Text' },
+  { title: 'login.feature3Title', text: 'login.feature3Text' },
+] as const
 
 export default function LoginPage() {
+  const { t } = useTranslation('layout')
+  const [lang, setLang] = useLang()
+  const other = LANGS.find((l) => l.id !== lang) ?? LANGS[0]
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -30,10 +35,10 @@ export default function LoginPage() {
       const token = response.data.token || ''
       localStorage.setItem('token', token)
       localStorage.setItem('username', username)
-      addSuccess(response.data.message || 'Login successful')
+      addSuccess(t('login.success'))
       navigate('/', { replace: true })
     } catch (error: unknown) {
-      addError(extractErrorMessage(error, 'Login failed'))
+      addError(extractErrorMessage(error, t('login.failed')))
     } finally {
       setIsLoading(false)
     }
@@ -46,19 +51,20 @@ export default function LoginPage() {
         <img
           className={styles.banner}
           src={logoBanner}
-          alt="fru-lab: free5GC and free-ran-ue in containers, connected over 5G"
+          alt={t('login.bannerAlt')}
         />
         <div className={styles.features}>
           {FEATURES.map((f) => (
             <div key={f.title} className={styles.feature}>
-              <span className={styles.featureTitle}>{f.title}</span>
-              <span className={styles.featureText}>{f.text}</span>
+              <span className={styles.featureTitle}>{t(f.title)}</span>
+              <span className={styles.featureText}>{t(f.text)}</span>
             </div>
           ))}
         </div>
       </section>
 
       <main className={styles.formPanel}>
+        <button type="button" className={styles.lang} onClick={() => setLang(other.id)} lang={other.id} title={t('nav.language')}>{other.label}</button>
         <form className={styles.form} onSubmit={handleSubmit}>
           <div className={styles.brand}>
             <LogoMark size={54} />
@@ -66,12 +72,12 @@ export default function LoginPage() {
           </div>
 
           <div className={styles.headerBlock}>
-            <h1 className={styles.title}>Sign in</h1>
-            <p className={styles.subtitle}>Use the account in fru-lab&apos;s config.yaml.</p>
+            <h1 className={styles.title}>{t('login.title')}</h1>
+            <p className={styles.subtitle}>{t('login.subtitle')}</p>
           </div>
 
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="username">Username</label>
+            <label className={styles.label} htmlFor="username">{t('login.username')}</label>
             <input
               id="username"
               className={styles.input}
@@ -83,7 +89,7 @@ export default function LoginPage() {
           </div>
 
           <div className={styles.field}>
-            <label className={styles.label} htmlFor="password">Password</label>
+            <label className={styles.label} htmlFor="password">{t('login.password')}</label>
             <input
               id="password"
               type="password"
@@ -96,7 +102,7 @@ export default function LoginPage() {
           </div>
 
           <button type="submit" className={styles.submit} disabled={isLoading}>
-            {isLoading ? 'Signing in…' : 'Sign in'}
+            {isLoading ? t('login.signingIn') : t('login.signIn')}
           </button>
         </form>
       </main>

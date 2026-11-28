@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router-dom'
 import AppLayout from '../../components/layout/AppLayout'
 import LabCanvas from '../../lab/canvas/LabCanvas'
@@ -14,6 +15,8 @@ import Free5gcCorePage from './Free5gcCorePage'
 // drawn as one node with its N2 / N3 endpoints, the gNBs attached to them
 // and its data networks.
 export default function ExternalCorePage() {
+  const { t } = useTranslation('core')
+  const { t: tc } = useTranslation()
   const { id } = useParams()
   const navigate = useNavigate()
   const lab = useLab()
@@ -22,8 +25,8 @@ export default function ExternalCorePage() {
 
   if (!core) {
     return (
-      <AppLayout crumbs={[{ label: 'Not found' }]}>
-        <p className={ui.empty}>{lab.coreNetworks.loaded ? 'No such core network. It may have been deleted.' : 'Loading…'}</p>
+      <AppLayout crumbs={[{ label: t('external.notFound') }]}>
+        <p className={ui.empty}>{lab.coreNetworks.loaded ? t('noSuchCore') : tc('word.loading')}</p>
       </AppLayout>
     )
   }
@@ -34,7 +37,7 @@ export default function ExternalCorePage() {
   const graph = buildCoreGraph({
     id: `core:${core.id}`,
     name: core.name,
-    sub: 'outside the lab',
+    sub: t('outsideLab'),
     n2Ip: core.n2Ip ?? '',
     n2Interface: core.n2Interface,
     n3Ip: core.n3Ip ?? '',
@@ -45,31 +48,31 @@ export default function ExternalCorePage() {
 
   const inspector = (
     <>
-      <InspectorHead icon="core" name={core.name} sub="core network outside the lab" />
-      <Section title="Addresses">
+      <InspectorHead icon="core" name={core.name} sub={t('external.sub')} />
+      <Section title={t('addresses')}>
         <KV rows={[
           { k: 'N2 (AMF)', v: core.n2Interface ? `${core.n2Ip} · ${core.n2Interface}` : core.n2Ip },
           { k: 'N3 (UPF)', v: core.n3Interface ? `${core.n3Ip} · ${core.n3Interface}` : core.n3Ip },
         ]} />
-        <Actions><Button small onClick={() => navigate(`/core-network?core=${core.id}`)}>Edit</Button></Actions>
+        <Actions><Button small onClick={() => navigate(`/core-network?core=${core.id}`)}>{tc('action.edit')}</Button></Actions>
       </Section>
-      <Section title="Data networks" aside={<span>{core.dns.length}</span>}>
+      <Section title={t('dataNetworks')} aside={<span>{core.dns.length}</span>}>
         <ul className={ui.list}>{core.dns.map((d) => <li key={d.name}><Dot status="stopped" />{d.name}</li>)}</ul>
       </Section>
-      <Section title="gNBs attached" aside={<span>{gnbs.length}</span>}>
+      <Section title={t('gnbsAttached')} aside={<span>{gnbs.length}</span>}>
         {gnbs.length === 0
-          ? <p className={ui.empty} style={{ padding: 0 }}>None. A gNB profile on {core.name} attaches here once deployed.</p>
+          ? <p className={ui.empty} style={{ padding: 0 }}>{t('external.noGnbs', { name: core.name })}</p>
           : <ul className={ui.list}>{gnbs.map((g) => <li key={g.id}><button type="button" onClick={() => navigate('/free-ran')}><Dot status={g.status} />{g.profileName}<span style={{ marginLeft: 'auto' }}>{g.deployment?.hostIp ?? ''}</span></button></li>)}</ul>}
       </Section>
     </>
   )
 
   return (
-    <AppLayout crumbs={[{ label: 'Networks', to: '/core-network' }, { label: core.name }]} fill>
+    <AppLayout crumbs={[{ label: t('networks'), to: '/core-network' }, { label: core.name }]} fill>
       <Workbench
         title={core.name}
         status={<><span>N2 <b>{core.n2Ip}</b></span><span>N3 <b>{core.n3Ip}</b></span><span>DNs <b>{core.dns.length}</b></span><span>gNBs <b>{gnbs.length}</b></span></>}
-        canvas={<LabCanvas label={`The core ${core.name}: N2 and N3 from its gNBs, N6 to its data networks.`} {...graph} selectedId={selected} onSelect={setSelected} />}
+        canvas={<LabCanvas label={t('external.canvas', { name: core.name })} {...graph} selectedId={selected} onSelect={setSelected} />}
         inspector={inspector}
       />
     </AppLayout>

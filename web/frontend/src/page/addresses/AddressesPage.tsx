@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import AppLayout from '../../components/layout/AppLayout'
 import { useLab } from '../../lab/LabContext'
 import { Dot, Hint, KV, Section, ui } from '../../lab/LabUi'
@@ -16,6 +17,7 @@ import styles from './addresses.module.css'
 // which address, plus any warning (a stray holder, an overlapping host
 // network).
 export default function AddressesPage() {
+  const { t } = useTranslation('tools')
   const lab = useLab()
   const { pools, warnings } = lab.ipam
   const [picked, setPicked] = useState<string | null>(null)
@@ -28,19 +30,19 @@ export default function AddressesPage() {
 
   const list = (
     <ItemList
-      label="Address pools"
-      columns={['Pool', 'Subnet', 'Core', 'Leases']}
+      label={t('addresses.pools')}
+      columns={[t('addresses.col.pool'), t('addresses.col.subnet'), t('addresses.col.core'), t('addresses.col.leases')]}
       template="minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 3.5rem"
       rows={pools.map((p) => ({
         id: p.id,
         status: p.leases.some((l) => l.live) ? 'running' : 'stopped',
-        cells: [p.id, p.subnet, p.id === 'ran-ue' ? 'shared' : coreName(p.coreId), p.leases.length],
+        cells: [p.id, p.subnet, p.id === 'ran-ue' ? t('addresses.shared') : coreName(p.coreId), p.leases.length],
       }))}
       selectedId={pool?.id ?? null}
       onSelect={setPicked}
       defaultSort={{ key: '0', dir: 'asc' }}
       head={warnings.length > 0 ? <div className={styles.warnings}>{warnings.map((w) => <Hint key={w}>{w}</Hint>)}</div> : undefined}
-      empty={lab.ipam.view ? 'No address pools.' : 'Loading the address plan…'}
+      empty={lab.ipam.view ? t('addresses.empty') : t('addresses.loading')}
     />
   )
 
@@ -48,38 +50,38 @@ export default function AddressesPage() {
     ? (
       <>
         <DetailHeader icon="nf" name={pool.id} sub={`${pool.network} · ${pool.subnet}`} />
-        <Section title="Pool">
+        <Section title={t('addresses.section.pool')}>
           <KV rows={[
-            { k: 'Purpose', v: pool.purpose },
-            { k: 'Docker network', v: pool.network },
-            { k: 'Subnet', v: pool.subnet },
-            { k: 'Core', v: pool.id === 'ran-ue' ? 'shared by every gNB and UE' : coreName(pool.coreId) },
+            { k: t('addresses.kv.purpose'), v: pool.purpose },
+            { k: t('addresses.kv.network'), v: pool.network },
+            { k: t('addresses.kv.subnet'), v: pool.subnet },
+            { k: t('addresses.kv.core'), v: pool.id === 'ran-ue' ? t('addresses.kv.sharedByAll') : coreName(pool.coreId) },
           ]} />
         </Section>
-        <Section title="Ranges" aside={<span>{pool.ranges.length}</span>}>
+        <Section title={t('addresses.section.ranges')} aside={<span>{pool.ranges.length}</span>}>
           <table className={styles.tbl}>
-            <thead><tr><th>Range</th><th>First</th><th>Last</th></tr></thead>
+            <thead><tr><th>{t('addresses.th.range')}</th><th>{t('addresses.th.first')}</th><th>{t('addresses.th.last')}</th></tr></thead>
             <tbody>{pool.ranges.map((r) => <tr key={r.name}><td>{r.name}</td><td>{r.first}</td><td>{r.last}</td></tr>)}</tbody>
           </table>
         </Section>
-        <Section title="Reserved" aside={<span>{pool.reserved.length}</span>}>
+        <Section title={t('addresses.section.reserved')} aside={<span>{pool.reserved.length}</span>}>
           <table className={styles.tbl}>
-            <thead><tr><th>Address</th><th>Role</th></tr></thead>
+            <thead><tr><th>{t('addresses.th.address')}</th><th>{t('addresses.th.role')}</th></tr></thead>
             <tbody>{pool.reserved.map((r) => <tr key={r.addr + r.role}><td>{r.addr}</td><td>{r.role}</td></tr>)}</tbody>
           </table>
         </Section>
-        <Section title="Leases" aside={<span>{pool.leases.length}</span>}>
+        <Section title={t('addresses.section.leases')} aside={<span>{pool.leases.length}</span>}>
           {pool.leases.length === 0
-            ? <p className={ui.empty} style={{ padding: 0 }}>Nothing holds an address here.</p>
+            ? <p className={ui.empty} style={{ padding: 0 }}>{t('addresses.noLeases')}</p>
             : (
               <table className={styles.tbl}>
                 <thead>
                   <tr>
-                    <SortTh k="addr" sort={sort} onSort={toggle}>Address</SortTh>
-                    <SortTh k="owner" sort={sort} onSort={toggle}>Owner</SortTh>
-                    <SortTh k="role" sort={sort} onSort={toggle}>Role</SortTh>
-                    <SortTh k="live" sort={sort} onSort={toggle}>State</SortTh>
-                    <SortTh k="since" sort={sort} onSort={toggle}>Since</SortTh>
+                    <SortTh k="addr" sort={sort} onSort={toggle}>{t('addresses.th.address')}</SortTh>
+                    <SortTh k="owner" sort={sort} onSort={toggle}>{t('addresses.th.owner')}</SortTh>
+                    <SortTh k="role" sort={sort} onSort={toggle}>{t('addresses.th.role')}</SortTh>
+                    <SortTh k="live" sort={sort} onSort={toggle}>{t('addresses.th.state')}</SortTh>
+                    <SortTh k="since" sort={sort} onSort={toggle}>{t('addresses.th.since')}</SortTh>
                   </tr>
                 </thead>
                 <tbody>
@@ -88,25 +90,25 @@ export default function AddressesPage() {
                       <td>{l.addr}</td>
                       <td>{l.owner}</td>
                       <td>{l.role || '—'}</td>
-                      <td><Dot status={l.live ? 'running' : 'stopped'} /> {l.live ? 'in use' : 'kept'}</td>
+                      <td><Dot status={l.live ? 'running' : 'stopped'} /> {l.live ? t('addresses.inUse') : t('addresses.kept')}</td>
                       <td>{l.since ? new Date(l.since).toLocaleString() : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
-          <p className={ui.empty} style={{ padding: '0.5rem 0 0' }}>A kept lease belongs to a stopped gNB: it gets the same address back on its next deploy.</p>
+          <p className={ui.empty} style={{ padding: '0.5rem 0 0' }}>{t('addresses.keptNote')}</p>
         </Section>
       </>
     )
-    : <p className={ui.empty}>No pool selected.</p>
+    : <p className={ui.empty}>{t('addresses.noPool')}</p>
 
   return (
-    <AppLayout crumbs={[{ label: 'Addresses' }]} fill>
+    <AppLayout crumbs={[{ label: t('addresses.title') }]} fill>
       <Workbench
-        title="Addresses"
-        status={<><span>pools <b>{pools.length}</b></span><span>leases <b>{pools.reduce((n, p) => n + p.leases.length, 0)}</b></span>{warnings.length > 0 && <span>warnings <b>{warnings.length}</b></span>}</>}
-        body={<Split storageKey="frulab-split-addresses" defaultRatio={0.45} left={list} right={detail} leftLabel="Address pools" rightLabel="Pool detail" />}
+        title={t('addresses.title')}
+        status={<><span>{t('addresses.stat.pools')} <b>{pools.length}</b></span><span>{t('addresses.stat.leases')} <b>{pools.reduce((n, p) => n + p.leases.length, 0)}</b></span>{warnings.length > 0 && <span>{t('addresses.stat.warnings')} <b>{warnings.length}</b></span>}</>}
+        body={<Split storageKey="frulab-split-addresses" defaultRatio={0.45} left={list} right={detail} leftLabel={t('addresses.pools')} rightLabel={t('addresses.poolDetail')} />}
       />
     </AppLayout>
   )

@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useLab } from '../LabContext'
 import { useRadio } from '../twin/RadioContext'
-import { parseEvent, type LabEvent, type UeStage } from './events'
+import { eventText, parseEvent, type LabEvent, type UeStage } from './events'
 import { openLogStream, sourceKey, type LogSource } from './stream'
 
 // enough for a long-running lab's whole history (they are small)
@@ -32,6 +33,9 @@ const EventsContext = createContext<Events>({ events: [], ueLive: {}, clear: () 
 export function EventsProvider({ children }: { children: ReactNode }) {
   const lab = useLab()
   const { radio } = useRadio()
+  // lastError is in the UI language, so it is redone on a switch
+  const { i18n } = useTranslation()
+  const lang = i18n.language
   const [events, setEvents] = useState<LabEvent[]>([])
   const seen = useRef(new Set<string>())
   const pending = useRef<LabEvent[]>([])
@@ -115,10 +119,11 @@ export function EventsProvider({ children }: { children: ReactNode }) {
       }
       if (e.ue.ip) cur.ip = e.ue.ip
       if (e.ue.tun) cur.tun = e.ue.tun
-      if (e.level === 'error') cur.lastError = e.text
+      if (e.level === 'error') cur.lastError = eventText(e)
     }
     return out
-  }, [events])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, lang])
 
   const clear = useCallback(() => setEvents([]), [])
 

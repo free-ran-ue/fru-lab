@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import { useLab } from './LabContext'
 import { Button } from './LabUi'
 import { isFree5gcCore } from './useLab'
@@ -91,14 +92,16 @@ interface Props {
 // DeployMenu is a UE's Deploy button: pressing it opens the list of gNBs
 // to deploy onto ("Auto" first, then every running gNB), and picking one
 // deploys.
-export function DeployMenu({ label = 'Deploy', small = true, busy, blocked, own, onPick }: Props) {
+export function DeployMenu({ label, small = true, busy, blocked, own, onPick }: Props) {
   const lab = useLab()
+  const { t } = useTranslation('ranue')
+  const { t: tc } = useTranslation()
   const items: PickItem[] = [
-    ...(own ? [{ value: '', label: "Profile's gNB", sub: own.name, disabled: own.blocked }] : []),
-    { value: own ? 'auto' : '', label: 'Auto', sub: "a running gNB with the UE's SD" },
+    ...(own ? [{ value: '', label: t('picker.profilesGnb'), sub: own.name, disabled: own.blocked }] : []),
+    { value: own ? 'auto' : '', label: tc('word.auto'), sub: t('picker.autoSub') },
     ...lab.gnbs.filter((g) => g.status === 'running').map((g) => ({ value: g.id, label: g.profileName, sub: [g.sd && `SD ${g.sd}`, g.deployment?.n2Ip || g.deployment?.hostIp].filter(Boolean).join(' · ') })),
   ]
-  return <PickMenu label={label} title="Deploy onto" items={items} small={small} busy={busy} blocked={blocked} onPick={onPick} />
+  return <PickMenu label={label ?? tc('action.deploy')} title={t('picker.deployOnto')} items={items} small={small} busy={busy} blocked={blocked} onPick={onPick} />
 }
 
 interface CoreMenuProps {
@@ -116,14 +119,16 @@ interface CoreMenuProps {
 // the profile's own core first, then free5GC, every free5GC core network
 // (each only while it runs), then every enabled core outside the lab - and
 // picking one deploys.
-export function CoreMenu({ label = 'Deploy', small = true, busy, blocked, own, onPick }: CoreMenuProps) {
+export function CoreMenu({ label, small = true, busy, blocked, own, onPick }: CoreMenuProps) {
   const lab = useLab()
-  const labDown = lab.nodes.core.status !== 'running' ? 'free5GC is not running' : undefined
+  const { t } = useTranslation('ranue')
+  const { t: tc } = useTranslation()
+  const labDown = lab.nodes.core.status !== 'running' ? t('picker.labDown') : undefined
   const items: PickItem[] = [
-    own ? { value: '', label: "Profile's core", sub: own.text, disabled: own.blocked } : { value: '', label: "Each profile's own core" },
-    { value: 'lab', label: 'free5GC', sub: 'the lab core', disabled: labDown },
-    ...lab.free5gcCores.map((c) => ({ value: c.id, label: c.name, sub: `free5GC on this host · AMF ${c.network.n2Ip ?? ''}`, disabled: c.status !== 'running' ? `${c.name} is not running` : undefined })),
-    ...lab.coreNetworks.networks.filter((n) => !isFree5gcCore(n) && n.enabled && n.id).map((n) => ({ value: n.id!, label: n.name, sub: `external · AMF ${n.n2Ip ?? ''}` })),
+    own ? { value: '', label: t('picker.profilesCore'), sub: own.text, disabled: own.blocked } : { value: '', label: t('picker.eachOwnCore') },
+    { value: 'lab', label: 'free5GC', sub: t('picker.labCore'), disabled: labDown },
+    ...lab.free5gcCores.map((c) => ({ value: c.id, label: c.name, sub: t('picker.free5gcOnHost', { ip: c.network.n2Ip ?? '' }), disabled: c.status !== 'running' ? t('picker.notRunning', { name: c.name }) : undefined })),
+    ...lab.coreNetworks.networks.filter((n) => !isFree5gcCore(n) && n.enabled && n.id).map((n) => ({ value: n.id!, label: n.name, sub: t('picker.external', { ip: n.n2Ip ?? '' }) })),
   ]
-  return <PickMenu label={label} title="Deploy onto core" items={items} small={small} busy={busy} blocked={blocked} onPick={onPick} />
+  return <PickMenu label={label ?? tc('action.deploy')} title={t('picker.deployOntoCore')} items={items} small={small} busy={busy} blocked={blocked} onPick={onPick} />
 }

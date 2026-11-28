@@ -1,3 +1,4 @@
+import i18n from '../../i18n'
 import { useLab } from '../LabContext'
 import type { LogSource } from '../console/stream'
 import type { SourceOption } from './LogsTab'
@@ -43,11 +44,11 @@ export function useLogSources(): SourceOption[] {
   const lab = useLab()
   const options: SourceOption[] = []
   if (lab.coreUp) {
-    options.push({ label: 'free5GC · all NFs', source: { target: 'free5gc' } })
+    options.push({ label: i18n.t('logs.allNfs', { ns: 'overview', name: 'free5GC' }), source: { target: 'free5gc' } })
     for (const nf of lab.free5gc.networkFunctions) options.push({ label: `free5GC · ${nf.name}`, source: { target: 'free5gc', service: nf.name.toLowerCase() } })
   }
   for (const c of lab.upCores) {
-    options.push({ label: `${c.name} · all NFs`, source: { target: `core-${c.id}` } })
+    options.push({ label: i18n.t('logs.allNfs', { ns: 'overview', name: c.name }), source: { target: `core-${c.id}` } })
     for (const nf of c.networkFunctions) options.push({ label: `${c.name} · ${nf.name}`, source: { target: `core-${c.id}`, service: nf.name.toLowerCase() } })
   }
   for (const g of lab.gnbs) options.push({ label: `gNB ${g.profileName}`, source: { target: g.id as `gnb-${string}` } })

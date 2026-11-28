@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useStoredState } from '../useProfiles'
 import styles from './split.module.css'
 
@@ -20,6 +21,7 @@ const MAX = 0.8
 // to start, 4:6 unless the view says otherwise);
 // drag the divider to resize (double-click resets it).
 export default function Split({ storageKey, left, right, leftLabel, rightLabel, defaultRatio = 0.4 }: Props) {
+  const { t } = useTranslation('ranue')
   const [ratio, setRatio] = useStoredState(storageKey, defaultRatio)
   const [dragging, setDragging] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
@@ -38,7 +40,7 @@ export default function Split({ storageKey, left, right, leftLabel, rightLabel, 
         role="separator"
         aria-orientation="vertical"
         aria-valuenow={Math.round(ratio * 100)}
-        title="Drag to resize · double-click to reset"
+        title={t('split.resize')}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDragging(true) }}
         onPointerMove={onMove}
         onPointerUp={() => setDragging(false)}

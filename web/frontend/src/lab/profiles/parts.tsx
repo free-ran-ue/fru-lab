@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ProfileConflict } from '../../api'
 import { extractErrorMessage } from '../../apiClient'
+import i18n from '../../i18n'
 import { Button, ui } from '../LabUi'
 import NumberInput from '../NumberInput'
 import styles from './profiles.module.css'
@@ -10,12 +12,13 @@ export { styles as ps }
 // ConflictNote shows a field's clash with another saved profile under it,
 // with the backend's next free value as a one-click fix.
 export function ConflictNote({ conflict, onUse }: { conflict?: ProfileConflict; onUse?: (v: string) => void }) {
+  const { t: tc } = useTranslation()
   if (!conflict) return null
   return (
     <span className={styles.conflict} role="alert">
       {conflict.message}
       {conflict.suggestion && onUse && (
-        <button type="button" className={styles.useBtn} onClick={() => onUse(conflict.suggestion!)}>use {conflict.suggestion}</button>
+        <button type="button" className={styles.useBtn} onClick={() => onUse(conflict.suggestion!)}>{tc('action.use', { value: conflict.suggestion })}</button>
       )}
     </span>
   )
@@ -37,7 +40,8 @@ export function Field({ label, value, onChange, hint, disabled, pattern, wide, t
   max?: number
   conflict?: ProfileConflict
 }) {
-  const id = `f-${label.replace(/\W+/g, '-').toLowerCase()}`
+  // not derived from the label: a translated label has no ASCII to build it from
+  const id = useId()
   const badValue = (pattern && !disabled && !pattern.test(String(value))) || Boolean(conflict)
   return (
     <div className={`${styles.field} ${wide ? styles.wide : ''}`}>
@@ -86,6 +90,8 @@ export function useProfileCheck<T>(draft: T, check: (d: T) => Promise<ProfileCon
 
 // BulkCreate copies the selected saved profile 1-500 times.
 export function BulkCreate({ disabled, title, onCreate }: { disabled?: boolean; title?: string; onCreate: (count: number) => Promise<void> }) {
+  const { t } = useTranslation('ranue')
+  const { t: tc } = useTranslation()
   const [count, setCount] = useState(10)
   const [busy, setBusy] = useState(false)
   const valid = Number.isInteger(count) && count >= 1 && count <= 500
@@ -103,10 +109,10 @@ export function BulkCreate({ disabled, title, onCreate }: { disabled?: boolean; 
         value={count}
         disabled={disabled}
         onChange={setCount}
-        aria-label="How many copies"
-        title="How many copies (1-500)"
+        aria-label={t('bulk.howMany')}
+        title={t('bulk.howManyTitle')}
       />
-      <Button small busy={busy} disabled={disabled || !valid} title={title ?? 'Copy the selected profile; unique fields count up to the next free value'} onClick={create}>Bulk create</Button>
+      <Button small busy={busy} disabled={disabled || !valid} title={title ?? t('bulk.title')} onClick={create}>{tc('action.bulkCreate')}</Button>
     </span>
   )
 }
@@ -124,7 +130,7 @@ export function useConfigPreview<T>(draft: T, render: (d: T) => Promise<string>)
     const timer = window.setTimeout(() => {
       renderRef.current(JSON.parse(key) as T)
         .then((y) => { if (!cancelled) { setYaml(y); setError(null) } })
-        .catch((e) => { if (!cancelled) setError(extractErrorMessage(e, 'Cannot render this config')) })
+        .catch((e) => { if (!cancelled) setError(extractErrorMessage(e, i18n.t('preview.renderError', { ns: 'ranue' }))) })
     }, 250)
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [key])
@@ -134,13 +140,14 @@ export function useConfigPreview<T>(draft: T, render: (d: T) => Promise<string>)
 // Yaml shows a config file with keys, strings and comments coloured, and
 // highlights the lines that changed since the last render.
 export function Yaml({ text, error }: { text: string; error: string | null }) {
+  const { t } = useTranslation('ranue')
   const prev = useRef<string[]>([])
   const lines = text.split('\n')
   const changed = new Set(prev.current.length ? lines.map((l, i) => (l !== prev.current[i] ? i : -1)).filter((i) => i >= 0) : [])
   useEffect(() => { prev.current = lines })
   if (error) return <p className={styles.previewErr}>⚠ {error}</p>
   return (
-    <pre className={styles.preview} aria-label="Config preview">
+    <pre className={styles.preview} aria-label={t('preview.label')}>
       {lines.map((line, i) => {
         const m = line.match(/^(\s*)([\w-]+)(:)(.*)$/)
         let body: ReactNode = line
