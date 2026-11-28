@@ -170,7 +170,7 @@ const overview: Dict<typeof en> = {
     gnbsOnIt: '接在上面的 gNB',
     outsideCore: '實驗室外的核網',
     externalSub: '實驗室外的 5G 核網',
-    gnbHostIp: 'gNB 主機 IP',
+    gnbHostIp: 'gNB 的 N2 位址',
     labCore: '實驗室的 5G 核網',
     free5gcNf: 'free5GC 網路功能',
     noneRunning: '沒有執行中的',

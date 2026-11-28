@@ -263,6 +263,13 @@ func CoreCnRan(coreID string, slot int) GnbCnRan {
 	return gnbCnRanOf(coreCnRanPool(coreID, slot))
 }
 
+// ExternalXnOf is the xn pool of external core coreID in slot slot, as the
+// "on" of an external-core gNB (see UpGnbInstance).
+func ExternalXnOf(coreID string, slot int) GnbCnRan {
+	p := externalXnPool(coreID, slot)
+	return GnbCnRan{CoreNetwork: coreID, Network: p.Network, Prefix: p.Subnet, pool: p}
+}
+
 // PoolID is the IPAM pool n is.
 func (n GnbCnRan) PoolID() string {
 	return n.pool.ID
@@ -272,6 +279,14 @@ func (n GnbCnRan) PoolID() string {
 // not deployed: the first of the gnb-n2 range.
 func (n GnbCnRan) N2Preview() string {
 	r, _ := n.pool.Range(RangeGnbN2)
+	return r.First.String()
+}
+
+// XnPreview is the API / Xn address a config preview shows for a gNB on
+// external core xn pool n that is not deployed: the first of the gnb-xn
+// range.
+func (n GnbCnRan) XnPreview() string {
+	r, _ := n.pool.Range(RangeGnbXn)
 	return r.First.String()
 }
 

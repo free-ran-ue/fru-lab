@@ -4,6 +4,7 @@ import (
 	"backend/model"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 )
@@ -81,7 +82,9 @@ func (s set) has(v string) bool { return s[v] }
 // (prof itself, by ID, is skipped).
 func gnbConflicts(prof *model.GnbProfile, saved []model.GnbProfile) []model.ProfileConflict {
 	names, ids := set{}, set{}
-	var byName, byID, byHost *model.GnbProfile
+	var byName, byID *model.GnbProfile
+	// an external gNB's own N2 / N3 address another external one has
+	byAddr := map[string]*model.GnbProfile{}
 	for i := range saved {
 		o := &saved[i]
 		if prof.ID != "" && o.ID == prof.ID {
@@ -95,8 +98,12 @@ func gnbConflicts(prof *model.GnbProfile, saved []model.GnbProfile) []model.Prof
 		if byID == nil && strings.EqualFold(o.GnbID, prof.GnbID) {
 			byID = o
 		}
-		if byHost == nil && prof.Core == model.GnbCoreExternal && o.Core == model.GnbCoreExternal && prof.HostIp != "" && o.HostIp == prof.HostIp {
-			byHost = o
+		if prof.Core == model.GnbCoreExternal && o.Core == model.GnbCoreExternal {
+			for _, a := range localAddrs(o) {
+				if byAddr[a] == nil {
+					byAddr[a] = o
+				}
+			}
 		}
 	}
 
@@ -116,11 +123,23 @@ func gnbConflicts(prof *model.GnbProfile, saved []model.GnbProfile) []model.Prof
 			Suggestion: s,
 		})
 	}
-	if byHost != nil {
-		out = append(out, model.ProfileConflict{
-			Field:   "hostIp",
-			Message: fmt.Sprintf("host IP %s is used by profile %s", prof.HostIp, byHost.Name),
-		})
+	if prof.Core == model.GnbCoreExternal {
+		for _, f := range []struct {
+			field string
+			pr    func() (netip.Prefix, string, bool)
+			set   bool
+		}{{"localN2Ip", prof.LocalN2, prof.LocalN2Ip != ""}, {"localN3Ip", prof.LocalN3, prof.LocalN3Ip != ""}} {
+			pr, _, ok := f.pr()
+			if !f.set || !ok {
+				continue
+			}
+			if o := byAddr[pr.Addr().String()]; o != nil {
+				out = append(out, model.ProfileConflict{
+					Field:   f.field,
+					Message: fmt.Sprintf("address %s is used by profile %s", pr.Addr(), o.Name),
+				})
+			}
+		}
 	}
 	return out
 }

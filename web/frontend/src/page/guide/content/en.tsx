@@ -262,7 +262,7 @@ const en: GuideContent = {
           <p>Open <Where path={['Core Network']} to="/core-network" /> and press <B>+ Add network</B>. Two kinds:</p>
           <ul>
             <li><b>free5GC</b>: a second, separate free5GC on this computer. fru-lab picks all its addresses. Press <B>Deploy ▾</B> on its row to start it. It has its own Subscribers.</li>
-            <li><b>External</b>: a core that runs somewhere else. You type its N2 address (AMF), N3 address (UPF) and which network interface of this computer reaches it. Press <B>Enable</B> to use it. gNBs on it need you to pick a host address too.</li>
+            <li><b>External</b>: a core that runs somewhere else. You type its N2 address (AMF) and N3 address (UPF), and pick the network interface of this computer that reaches each. Press <B>Enable</B> to use it. A gNB on it needs its own N2 address (and optionally N3), typed with the prefix length, like <code>192.168.20.10/24</code>: fru-lab plugs the gNB into that interface's network at that address, like a separate machine on the LAN. Its UEs, API and Xn stay on fru-lab's own networks.</li>
           </ul>
           <p>When you create a gNB profile, you choose which core it belongs to. A UE follows its gNB.</p>
           <Shot src={imgCores} alt="The Core Network list: free5GC and a second free5GC called free6GC, both running">Two cores running side by side: the lab's free5GC and a second free5GC named free6GC, each with its own addresses and two gNBs.</Shot>

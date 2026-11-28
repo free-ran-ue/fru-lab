@@ -22,8 +22,8 @@ backend:
       # host port free5GC's webconsole is published on; change it if 5000
       # is taken on this host (the browser reaches it through fru-lab)
       port: 5000
-      # fru-lab runs in a container: the webconsole is on the host
-      host: "host.docker.internal"
+      # fru-lab runs on the host network, so the host's own address
+      host: "localhost"
 
   frontendFilePath: "frontend"
 

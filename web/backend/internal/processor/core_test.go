@@ -105,7 +105,7 @@ func TestAssignFree5gcCore(t *testing.T) {
 
 var testCores = map[string]*model.CoreNetwork{
 	"f00000000001": {ID: "f00000000001", Name: "second", Kind: model.CoreKindFree5gc, Slot: 2, N2Ip: "10.0.102.3", N3Ip: "10.0.102.5"},
-	"e00000000001": {ID: "e00000000001", Name: "campus", Kind: model.CoreKindExternal, Enabled: true, N2Ip: "192.168.1.10", N3Ip: "192.168.1.11", N2Interface: "eth0"},
+	"e00000000001": {ID: "e00000000001", Name: "campus", Kind: model.CoreKindExternal, Slot: 4, Enabled: true, N2Ip: "192.168.1.10", N3Ip: "192.168.1.11", N2Interface: "eth0", N3Interface: "eth1"},
 	"e00000000002": {ID: "e00000000002", Name: "off", Kind: model.CoreKindExternal, N2Ip: "192.168.1.10", N3Ip: "192.168.1.11", N2Interface: "eth0"},
 	"e00000000003": {ID: "e00000000003", Name: "noif", Kind: model.CoreKindExternal, Enabled: true, N2Ip: "192.168.1.10", N3Ip: "192.168.1.11"},
 }
@@ -130,16 +130,17 @@ func TestResolveGnbCoreLab(t *testing.T) {
 	}
 
 	// an external profile deployed on the lab core
-	ext := model.GnbProfile{Name: "g", GnbID: "000314", Mcc: "208", Mnc: "93", Tac: "000001", Sst: "1", Core: model.GnbCoreExternal, AmfIp: "1.2.3.4", AmfPort: 38412, UpfIp: "1.2.3.5", UpfPort: 2152, HostInterface: "eth0", HostIp: "1.2.3.6"}
-	if pl, d := resolveGnbCore(&ext, "lab", lookupTestCore); d != nil || pl.cnRan == nil || ext.Core != model.GnbCoreLab || ext.AmfIp != "" || ext.HostIp != "" {
+	ext := model.GnbProfile{Name: "g", GnbID: "000314", Mcc: "208", Mnc: "93", Tac: "000001", Sst: "1", Core: model.GnbCoreExternal, AmfIp: "1.2.3.4", AmfPort: 38412, UpfIp: "1.2.3.5", UpfPort: 2152, HostInterface: "eth0", LocalN2Ip: "1.2.3.6/24"}
+	if pl, d := resolveGnbCore(&ext, "lab", lookupTestCore); d != nil || pl.cnRan == nil || ext.Core != model.GnbCoreLab || ext.AmfIp != "" || ext.HostInterface != "" {
 		t.Fatalf("lab override: %v %+v", d, ext)
 	}
 
-	// an external profile given by address stays as it is
+	// an external core given by address (no core network record) has no
+	// xn network for the gNB's API / Xn: it must pick a saved core
 	ext2 := ext
-	ext2.Core, ext2.AmfIp, ext2.UpfIp, ext2.HostInterface, ext2.HostIp = model.GnbCoreExternal, "1.2.3.4", "1.2.3.5", "eth0", "1.2.3.6"
-	if pl, d := resolveGnbCore(&ext2, "", lookupTestCore); d != nil || pl.cnRan != nil || pl.coreNetwork != nil || ext2.AmfIp != "1.2.3.4" {
-		t.Fatalf("raw external: %v %+v", d, pl)
+	ext2.Core, ext2.AmfIp, ext2.UpfIp, ext2.HostInterface, ext2.LocalN2Ip = model.GnbCoreExternal, "1.2.3.4", "1.2.3.5", "eth0", "1.2.3.6/24"
+	if _, d := resolveGnbCore(&ext2, "", lookupTestCore); d == nil || d.HttpStatus != http.StatusConflict || !strings.Contains(d.Detail, "saved external core network") {
+		t.Fatalf("raw external: %+v", d)
 	}
 }
 
@@ -180,25 +181,28 @@ func TestResolveGnbCoreFree5gc(t *testing.T) {
 
 func TestResolveGnbCoreExternal(t *testing.T) {
 	prof := validLabGnb()
-	prof.Core, prof.CoreNetwork, prof.HostInterface, prof.HostIp = model.GnbCoreExternal, "e00000000001", "wlan9", "192.168.1.50"
+	prof.Core, prof.CoreNetwork, prof.HostInterface, prof.LocalN2Ip = model.GnbCoreExternal, "e00000000001", "wlan9", "192.168.1.50/24"
 	pl, d := resolveGnbCore(&prof, "", lookupTestCore)
 	if d != nil {
 		t.Fatal(d.Detail)
 	}
-	if pl.cnRan != nil || pl.coreNetwork == nil || prof.AmfIp != "192.168.1.10" || prof.UpfIp != "192.168.1.11" || prof.HostInterface != "eth0" || prof.HostIp != "192.168.1.50" || prof.AmfPort != 38412 {
+	// the core's interfaces and addresses; the gNB's API / Xn go on the
+	// core's xn network (slot 4)
+	if pl.coreNetwork == nil || pl.cnRan == nil || pl.cnRan.Network != "frulab-xn-4" || pl.coreTarget != "" ||
+		prof.AmfIp != "192.168.1.10" || prof.UpfIp != "192.168.1.11" || prof.HostInterface != "eth0" || prof.HostN3Interface != "eth1" || prof.LocalN2Ip != "192.168.1.50/24" || prof.AmfPort != 38412 {
 		t.Fatalf("external core: %+v %+v", pl, prof)
 	}
 
-	// a lab profile deployed on an external core has no host IP typed in
+	// a lab profile deployed on an external core has no N2 address typed in
 	lab := validLabGnb()
 	_, d = resolveGnbCore(&lab, "e00000000001", lookupTestCore)
-	if d == nil || d.HttpStatus != http.StatusConflict || !strings.Contains(d.Detail, "type a host IP of eth0 into gNB profile g") {
-		t.Fatalf("no host ip: %+v", d)
+	if d == nil || d.HttpStatus != http.StatusConflict || !strings.Contains(d.Detail, "has no N2 address") {
+		t.Fatalf("no N2 address: %+v", d)
 	}
 
 	for core, status := range map[string]int{"e00000000002": http.StatusConflict, "e00000000003": http.StatusConflict, "abcabcabcabc": http.StatusNotFound} {
 		p := validLabGnb()
-		p.HostIp = "192.168.1.50"
+		p.LocalN2Ip = "192.168.1.50/24"
 		if _, d := resolveGnbCore(&p, core, lookupTestCore); d == nil || d.HttpStatus != status {
 			t.Errorf("%s: %+v; want %d", core, d, status)
 		}
@@ -242,5 +246,22 @@ func TestNormalizeGnbRadio(t *testing.T) {
 		if normalizeGnbProfile(base(r)) == nil {
 			t.Errorf("%+v accepted", r)
 		}
+	}
+}
+
+// External cores get their own slots (free5gc ones do not count), kept on
+// update.
+func TestAssignExternalSlot(t *testing.T) {
+	others := []model.CoreNetwork{
+		{ID: "a", Kind: model.CoreKindExternal, Slot: 1},
+		{ID: "b", Kind: model.CoreKindFree5gc, Slot: 2},
+	}
+	n := model.CoreNetwork{ID: "n", Kind: model.CoreKindExternal}
+	if d := assignExternalSlot(&n, nil, others); d != nil || n.Slot != 2 {
+		t.Fatalf("new: %v slot %d", d, n.Slot)
+	}
+	upd := model.CoreNetwork{ID: "a", Kind: model.CoreKindExternal}
+	if d := assignExternalSlot(&upd, &others[0], others); d != nil || upd.Slot != 1 {
+		t.Fatalf("update: %v slot %d", d, upd.Slot)
 	}
 }

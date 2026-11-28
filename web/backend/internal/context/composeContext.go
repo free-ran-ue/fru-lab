@@ -120,6 +120,8 @@ type composeContext struct {
 	// Docker
 	inspectNetworkFn func(ctx context.Context, name string) (map[netip.Addr]string, error)
 	createNetworkFn  func(ctx context.Context, n sharedNetwork) error
+	// tests: stands in for creating a macvlan network
+	createMacvlanFn func(ctx context.Context, n macvlanNetwork) error
 
 	*logger.BackendLogger
 }
@@ -775,6 +777,28 @@ func (c *composeContext) removeSharedNetworks(ctx context.Context) {
 			names = append(names, item.Name)
 		}
 		networks = append(networks, coreCnRanNetworks(names)...)
+	}
+	// every external core's xn network and every macvlan network fru-lab
+	// made (also those of cores deleted since)
+	for _, prefix := range []string{externalXnPrefix, macvlanPrefix} {
+		list, err := apiClient.NetworkList(ctx, dockerclient.NetworkListOptions{
+			Filters: dockerclient.Filters{}.Add("name", prefix),
+		})
+		if err != nil {
+			c.CtxLog.Errorf("Failed to list the %s* networks: %v", prefix, err)
+			continue
+		}
+		for _, item := range list.Items {
+			if !strings.HasPrefix(item.Name, prefix) {
+				continue
+			}
+			n := sharedNetwork{name: item.Name}
+			var slot int
+			if _, err := fmt.Sscanf(item.Name, externalXnPrefix+"%d", &slot); err == nil {
+				n.bridgeName = fmt.Sprintf("docker-xn%d", slot)
+			}
+			networks = append(networks, n)
+		}
 	}
 
 	seen := map[string]bool{}

@@ -538,7 +538,7 @@ func (p *Processor) handover(ue string, from, to runningGnb) {
 // the way free-ran-ue's own console does: the target's Xn listen address
 // from its xn API, then the source's handover API with it.
 func (p *Processor) callHandover(ue string, from, to runningGnb) error {
-	if from.N2Ip == "" || to.N2Ip == "" {
+	if from.ApiIp == "" || to.ApiIp == "" {
 		return fmt.Errorf("the address of %s or %s is unknown", from.Target, to.Target)
 	}
 
@@ -571,7 +571,7 @@ func (p *Processor) callHandover(ue string, from, to runningGnb) error {
 
 // gnbApiUri is path on gNB g's free-ran-ue API.
 func gnbApiUri(g runningGnb, path fruConstant.API_PREFIX) string {
-	return fmt.Sprintf("http://%s:%d%s", g.N2Ip, flctx.GnbApiPort, path)
+	return fmt.Sprintf("http://%s:%d%s", g.ApiIp, flctx.GnbApiPort, path)
 }
 
 // gnbApiMessage is the message of a free-ran-ue API answer.

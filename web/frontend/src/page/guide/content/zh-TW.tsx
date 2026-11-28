@@ -265,7 +265,7 @@ const zhTW: GuideContent = {
           <p>打開 <Where path={['核網']} to="/core-network" />（Core Network），按<B>+ 新增核網</B>（+ Add network）。有兩種類型：</p>
           <ul>
             <li><b>本機上的 free5GC</b>（free5GC on this host）：這台電腦上第二個、獨立的 free5GC。fru-lab 會幫它選好所有位址。按它那一列的<B>部署 ▾</B>（Deploy ▾）來啟動。它有自己的用戶。</li>
-            <li><b>外部核網</b>（External core）：在別的地方執行的核網。你要輸入它的 N2 位址（AMF）、N3 位址（UPF），以及這台電腦用哪個網路介面連到它。按<B>啟用</B>（Enable）就能使用。連到它的 gNB 還需要你選一個主機位址。</li>
+            <li><b>外部核網</b>（External core）：在別的地方執行的核網。你要輸入它的 N2 位址（AMF）、N3 位址（UPF），並選擇這台電腦分別用哪張網卡連到它們。按<B>啟用</B>（Enable）就能使用。接到它的 gNB 需要填自己的 N2 位址（N3 可選填），要帶遮罩，例如 <code>192.168.20.10/24</code>：fru-lab 會讓 gNB 用這個位址接上那張網卡的網路，就像區網裡多了一台機器。它的 UE 連線、API 和 Xn 仍走 fru-lab 自己的網路。</li>
           </ul>
           <p>建立 gNB profile 時，你會選它屬於哪個核網。UE 則跟著它的 gNB。</p>
           <Shot src={imgCores} alt="核網列表：free5GC 和第二個叫 free6GC 的 free5GC，兩個都在執行">兩個核網並排執行：實驗室的 free5GC，和第二個名叫 free6GC 的 free5GC，各自有自己的位址和兩個 gNB。</Shot>

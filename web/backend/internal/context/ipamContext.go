@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -236,9 +235,10 @@ func (m *ipamContext) IpamReleasePools(ids ...string) error {
 }
 
 // IpamReleaseCore releases the pools of core network coreID (when it is
-// deleted): every gNB lease on its cn-ran network.
+// deleted): every gNB lease on its cn-ran network, or its xn network for
+// an external core.
 func (m *ipamContext) IpamReleaseCore(coreID string) error {
-	return m.IpamReleasePools(PoolCnRan+"-"+coreID, PoolSbi+"-"+coreID)
+	return m.IpamReleasePools(PoolCnRan+"-"+coreID, PoolSbi+"-"+coreID, "xn-"+coreID)
 }
 
 // adopt records leases for addresses fru-lab handed out before it had
@@ -537,49 +537,6 @@ func PickFreeAddr(first, last netip.Addr, used func(netip.Addr) bool) (netip.Add
 // isDockerInterface tells whether host interface name is one Docker made
 // (its bridges, fru-lab's docker-* ones included, and veths): their
 // addresses and routes are the Docker networks themselves.
-func isDockerInterface(name string) bool {
-	for _, prefix := range []string{"docker", "br-", "veth"} {
-		if strings.HasPrefix(name, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
-// hostNetworkPrefixes are the host's IPv4 interface networks and routes
-// (/proc/net/route, when there is one), loopback, the default route and
-// Docker's own interfaces left out.
-func hostNetworkPrefixes() ([]namedPrefix, error) {
-	ifaces, err := net.Interfaces()
-	if err != nil {
-		return nil, err
-	}
-	var out []namedPrefix
-	for _, iface := range ifaces {
-		if iface.Flags&net.FlagLoopback != 0 || isDockerInterface(iface.Name) {
-			continue
-		}
-		addrs, err := iface.Addrs()
-		if err != nil {
-			continue
-		}
-		for _, a := range addrs {
-			n, ok := a.(*net.IPNet)
-			if !ok || n.IP.To4() == nil {
-				continue
-			}
-			ip, _ := netip.AddrFromSlice(n.IP.To4())
-			ones, _ := n.Mask.Size()
-			out = append(out, namedPrefix{What: "host interface " + iface.Name, Prefix: netip.PrefixFrom(ip, ones).Masked()})
-		}
-	}
-	if f, err := os.Open("/proc/net/route"); err == nil {
-		defer func() { _ = f.Close() }()
-		out = append(out, parseProcRoutes(bufio.NewScanner(f))...)
-	}
-	return out, nil
-}
-
 // parseProcRoutes reads /proc/net/route: the IPv4 routes but the default
 // one and those over Docker's interfaces.
 func parseProcRoutes(sc *bufio.Scanner) []namedPrefix {

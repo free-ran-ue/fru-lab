@@ -51,13 +51,23 @@ func TestRenderGnbConfigLab(t *testing.T) {
 	}
 }
 
-// An external core dials the given AMF / UPF and listens on the host IP.
+// An external core is dialed from the gNB's own N2 and N3 addresses (N3
+// defaults to N2); UEs dial it on ran-ue, its API and Xn are on the core's
+// xn network.
 func TestRenderGnbConfigExternal(t *testing.T) {
 	p := DefaultGnbProfile()
-	p.Core, p.AmfIp, p.AmfPort, p.UpfIp, p.UpfPort, p.HostIp = model.GnbCoreExternal, "192.168.1.10", 38412, "192.168.1.11", 2152, "192.168.1.50"
-	g := renderGnb(t, &p, "ignored")
-	if g.AmfN2Ip != "192.168.1.10" || g.UpfN3Ip != "192.168.1.11" || g.RanN2Ip != "192.168.1.50" || g.RanControlPlaneIp != "192.168.1.50" || g.XnInterface.XnListenIp != "192.168.1.50" {
+	p.Core, p.AmfIp, p.AmfPort, p.UpfIp, p.UpfPort = model.GnbCoreExternal, "192.168.1.10", 38412, "192.168.1.11", 2152
+	p.LocalN2Ip, p.LocalN3Ip = "192.168.1.50/24", "10.30.0.5"
+	// N2Ip is its address on the core's xn network (set by UpGnbInstance)
+	p.N2Ip = "10.0.134.20"
+	g := renderGnb(t, &p, "10.0.2.201")
+	if g.AmfN2Ip != "192.168.1.10" || g.UpfN3Ip != "192.168.1.11" || g.RanN2Ip != "192.168.1.50" || g.RanN3Ip != "10.30.0.5" ||
+		g.RanControlPlaneIp != "10.0.2.201" || g.XnInterface.XnListenIp != "10.0.134.20" || g.Api.Ip != "10.0.134.20" {
 		t.Errorf("unexpected addresses: %+v", g)
+	}
+	p.LocalN3Ip = ""
+	if g := renderGnb(t, &p, "10.0.2.201"); g.RanN3Ip != "192.168.1.50" {
+		t.Errorf("N3 must default to N2: %+v", g)
 	}
 }
 
@@ -129,7 +139,7 @@ func TestMaterializeLabGnbInstance(t *testing.T) {
 	p.ID, p.N2Ip = "aaaaaaaaaaaa", "10.0.1.30"
 	target := GnbInstanceTarget(p.ID)
 	d := &model.GnbDeployment{ProfileID: p.ID, ProfileName: p.Name, Core: p.Core, GnbID: p.GnbID, Sd: p.Sd, N2Ip: p.N2Ip, RanIp: "10.0.2.200"}
-	if err := c.materializeGnbInstance(target, &p, d, CnRanNetwork); err != nil {
+	if err := c.materializeGnbInstance(target, &p, d, []gnbNet{{"cn-ran", CnRanNetwork, p.N2Ip}, {"ran-ue", RanUeNetwork, d.RanIp}}); err != nil {
 		t.Fatal(err)
 	}
 	project, err := c.loadGnbInstanceProject(context.Background(), target)
@@ -161,32 +171,57 @@ func TestMaterializeLabGnbInstance(t *testing.T) {
 	}
 }
 
-// An external-core profile gNB runs on the host network; it is listed
-// while deployed and gone (working dir included) once stopped.
+// An external-core profile gNB has its own N2 / N3 addresses on macvlan
+// networks over the core's host interfaces, its API / Xn on the core's xn
+// network and UEs on ran-ue; it is listed while deployed and gone (working
+// dir and unused macvlan networks included) once stopped.
 func TestExternalGnbInstanceLifecycle(t *testing.T) {
 	fake := &fakeCompose{}
 	c := newTestCompose(t, fake)
-	p := DefaultGnbProfile()
-	p.ID, p.Core, p.N2Ip = "bbbbbbbbbbbb", model.GnbCoreExternal, ""
-	p.AmfIp, p.AmfPort, p.UpfIp, p.UpfPort, p.HostInterface, p.HostIp = "192.168.1.10", 38412, "192.168.1.11", 2152, "eth0", "192.168.1.50"
+	var macvlans []macvlanNetwork
+	c.createMacvlanFn = func(_ context.Context, n macvlanNetwork) error { macvlans = append(macvlans, n); return nil }
+	var created []string
+	c.createNetworkFn = func(_ context.Context, n sharedNetwork) error { created = append(created, n.name); return nil }
+	defer func(f func(...netip.Prefix) error) { checkNotHostAddr = f }(checkNotHostAddr)
+	checkNotHostAddr = func(...netip.Prefix) error { return nil }
 
-	d, err := c.UpGnbInstance(context.Background(), &p, nil)
+	p := DefaultGnbProfile()
+	p.ID, p.Core, p.N2Ip, p.CoreNetwork = "bbbbbbbbbbbb", model.GnbCoreExternal, "", "e00000000001"
+	p.AmfIp, p.AmfPort, p.UpfIp, p.UpfPort, p.HostInterface, p.HostN3Interface = "192.168.1.10", 38412, "192.168.1.11", 2152, "eth0", "eth1"
+	p.LocalN2Ip, p.LocalN3Ip = "192.168.1.50/24", "10.30.0.5/24"
+	xn := ExternalXnOf("e00000000001", 4)
+
+	d, err := c.UpGnbInstance(context.Background(), &p, &xn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.RanIp != "192.168.1.50" || d.N2Ip != "192.168.1.50" || d.HostInterface != "eth0" {
+	if d.N2Ip != "192.168.1.50" || d.N3Ip != "10.30.0.5" || d.ApiIp != "10.0.134.20" || d.RanIp != "10.0.2.200" || d.HostInterface != "eth0" || d.HostN3Interface != "eth1" {
 		t.Fatalf("deployment %+v", d)
 	}
-	if fake.upped.Services["gnb"].NetworkMode != "host" {
-		t.Fatalf("network mode %q", fake.upped.Services["gnb"].NetworkMode)
+	if len(macvlans) != 2 || macvlans[0].parent != "eth0" || macvlans[0].subnet.String() != "192.168.1.0/24" || macvlans[1].parent != "eth1" {
+		t.Fatalf("macvlans %+v", macvlans)
+	}
+	if len(created) != 1 || created[0] != "frulab-xn-4" {
+		t.Fatalf("networks created %v", created)
+	}
+	nets := fake.upped.Services["gnb"].Networks
+	for key, ip := range map[string]string{"n2": "192.168.1.50", "n3": "10.30.0.5", "xn": "10.0.134.20", "ran-ue": "10.0.2.200"} {
+		if n := nets[key]; n == nil || n.Ipv4Address != ip {
+			t.Fatalf("network %s: %+v", key, nets[key])
+		}
+	}
+	if fake.upped.Networks["n2"].Name != "frulab-mv-eth0-192-168-1-0-24" || fake.upped.Networks["xn"].Name != "frulab-xn-4" {
+		t.Fatalf("networks %+v", fake.upped.Networks)
+	}
+	var cfg fru.GnbConfig
+	if err := util.LoadFromYaml(filepath.Join(c.workDir, "gnb-bbbbbbbbbbbb", "config", "gnbcfg.yaml"), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if g := cfg.Gnb; g.RanN2Ip != "192.168.1.50" || g.RanN3Ip != "10.30.0.5" || g.RanControlPlaneIp != "10.0.2.200" || g.Api.Ip != "10.0.134.20" || g.XnInterface.XnListenIp != "10.0.134.20" {
+		t.Fatalf("gnbcfg %+v", g)
 	}
 	if ids, _ := c.ListGnbInstances(); len(ids) != 1 || ids[0] != p.ID {
 		t.Fatalf("list %v", ids)
-	}
-	raw, _ := os.ReadFile(filepath.Join(c.workDir, "gnb-bbbbbbbbbbbb", gnbDeploymentFile))
-	var saved model.GnbDeployment
-	if json.Unmarshal(raw, &saved) != nil || saved.ProfileID != p.ID {
-		t.Fatalf("recorded %s", raw)
 	}
 
 	if err := c.DownGnbInstance(context.Background(), p.ID); err != nil {
@@ -203,13 +238,37 @@ func TestExternalGnbInstanceLifecycle(t *testing.T) {
 	}
 }
 
+// N2 and N3 on one interface and subnet share the macvlan network: a
+// different N3 address there cannot be given; no prefix length is refused.
+func TestExternalGnbAddressRules(t *testing.T) {
+	c := newTestCompose(t, &fakeCompose{})
+	c.createMacvlanFn = func(context.Context, macvlanNetwork) error { return nil }
+	c.createNetworkFn = func(context.Context, sharedNetwork) error { return nil }
+	defer func(f func(...netip.Prefix) error) { checkNotHostAddr = f }(checkNotHostAddr)
+	checkNotHostAddr = func(...netip.Prefix) error { return nil }
+	xn := ExternalXnOf("e00000000001", 4)
+	for name, tc := range map[string]struct{ n2, n3, want string }{
+		"two addresses on one network": {"192.168.1.50/24", "192.168.1.51/24", "on one network"},
+		"no prefix length":             {"192.168.1.50", "", "prefix length"},
+	} {
+		p := DefaultGnbProfile()
+		p.ID, p.Core, p.HostInterface, p.LocalN2Ip, p.LocalN3Ip = "dddddddddddd", model.GnbCoreExternal, "eth0", tc.n2, tc.n3
+		if _, err := c.UpGnbInstance(context.Background(), &p, &xn); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
 // A failed deploy leaves no working dir, so the gNB is not listed.
 func TestGnbInstanceFailedUpLeavesNothing(t *testing.T) {
 	fake := &fakeCompose{upFn: func(context.Context, *types.Project) error { return errors.New("image pull failed") }}
 	c := newTestCompose(t, fake)
 	p := DefaultGnbProfile()
-	p.ID, p.Core, p.N2Ip, p.AmfIp, p.UpfIp, p.HostInterface, p.HostIp = "cccccccccccc", model.GnbCoreExternal, "", "1.1.1.1", "1.1.1.2", "eth0", "1.1.1.3"
-	if _, err := c.UpGnbInstance(context.Background(), &p, nil); err == nil {
+	c.createMacvlanFn = func(context.Context, macvlanNetwork) error { return nil }
+	c.createNetworkFn = func(context.Context, sharedNetwork) error { return nil }
+	p.ID, p.Core, p.N2Ip, p.AmfIp, p.UpfIp, p.HostInterface, p.LocalN2Ip = "cccccccccccc", model.GnbCoreExternal, "", "1.1.1.1", "1.1.1.2", "eth0", "1.1.1.3/24"
+	xn := ExternalXnOf("e00000000001", 4)
+	if _, err := c.UpGnbInstance(context.Background(), &p, &xn); err == nil {
 		t.Fatal("want an error")
 	}
 	if ids, _ := c.ListGnbInstances(); len(ids) != 0 {

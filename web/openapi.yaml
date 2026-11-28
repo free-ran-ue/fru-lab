@@ -967,7 +967,7 @@ paths:
   /api/host/interfaces:
     get:
       summary: List the host's network interfaces
-      description: The interfaces with an IPv4 address an external-core gNB can listen on (loopback and Docker's own bridges and veths are left out).
+      description: The host's interfaces with an IPv4 address an external-core gNB (which runs on the host network) can listen on and an external core is reached through; loopback and Docker's own bridges and veths are left out. fru-lab reads its own interfaces, so in a container it runs on the host network (docker/docker-compose.yaml).
       operationId: hostInterfaceList
       security:
         - bearerAuth: []
@@ -1742,10 +1742,24 @@ components:
           type: string
         n2Ip:
           type: string
-          description: Its N2/N3 address (cn-ran, or the host's address on an external core).
+          description: Its N2 address - its cn-ran address on the lab free5GC or a free5gc core network (N3 too), or its own address (localN2Ip) on an external core.
+        n3Ip:
+          type: string
+          description: External core only - its own N3 address, when it differs from n2Ip.
+        apiIp:
+          type: string
+          description: Where its API and Xn listen - its cn-ran address, or its address on its external core's xn network (frulab-xn-<slot>), leased by fru-lab.
         ranIp:
           type: string
-          description: Where UEs dial it (ran-ue), picked by fru-lab; the host address on an external core.
+          description: Where UEs dial it (ran-ue), leased by fru-lab.
+        hostN3Interface:
+          type: string
+          description: External core only - the host interface its N3 address is on (hostInterface is N2's).
+        macvlanNetworks:
+          type: array
+          items:
+            type: string
+          description: External core only - the macvlan networks of its N2 / N3 addresses (frulab-mv-<interface>-<subnet>).
         coreNetwork:
           type: string
           description: The core network it attached to (a core network id); empty for the lab free5GC.
@@ -1798,10 +1812,23 @@ components:
         hostInterface:
           type: string
           example: eth0
-          description: External core only - the host interface the gNB listens on (see /api/host/interfaces).
+          description: External core only - the host interface its N2 address goes on - the saved core network's n2Interface (see /api/host/interfaces).
+        localN2Ip:
+          type: string
+          example: 192.168.20.10/24
+          description: External core only - the gNB's own N2 address with its prefix length, typed in. On deploy the gNB joins a macvlan network over hostInterface for that subnet at this address (its own MAC on that LAN; the host's own addresses and its gateway are refused). Unique among the external gNB profiles' N2 / N3 addresses.
+        localN3Ip:
+          type: string
+          example: 10.30.0.5/24
+          description: External core only - the gNB's own N3 address with its prefix length, on hostN3Interface; empty for the same address as N2. On one interface and subnet N2 and N3 must be the same address.
+        hostN3Interface:
+          type: string
+          readOnly: true
+          description: External core only - the host interface the N3 address goes on - the saved core network's n3Interface (else its n2Interface).
         hostIp:
           type: string
-          description: External core only - the IPv4 address the gNB listens on, typed in; UEs dial it too. On a saved external core network it must be an address of that core's n2Interface (which becomes hostInterface). Unique among the external gNB profiles.
+          deprecated: true
+          description: Read as localN2Ip (a profile saved before it); cleared on save.
         ssbPower:
           type: number
           minimum: -60
@@ -1962,7 +1989,7 @@ components:
         slot:
           type: integer
           readOnly: true
-          description: kind free5gc - 1 to 9, unique; picks its networks (cn-ran 10.0.(100+slot).0/24, SBI 10.0.(110+slot).0/24), its container name prefix and its webconsole port.
+          description: kind free5gc - 1 to 9, unique among them; picks its networks (cn-ran 10.0.(100+slot).0/24, SBI 10.0.(110+slot).0/24), its container name prefix and its webconsole port. Kind external - 1 to 90, unique among them; picks the xn network its gNBs' API and Xn are on (frulab-xn-<slot>, 10.0.(130+slot).0/24).
         webconsolePort:
           type: integer
           readOnly: true

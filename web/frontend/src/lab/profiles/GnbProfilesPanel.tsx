@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { GnbProfile, HostInterface } from '../../api'
-import { api, extractErrorMessage } from '../../apiClient'
-import i18n from '../../i18n'
+import type { GnbProfile } from '../../api'
+import { extractErrorMessage } from '../../apiClient'
 import { Button } from '../LabUi'
 import { useLab } from '../LabContext'
 import NumberInput from '../NumberInput'
@@ -15,21 +14,9 @@ const HEX6 = /^[0-9a-fA-F]{6}$/
 const IP = /^(\d{1,3}\.){3}\d{1,3}$|:/
 const LEVELS = ['error', 'warn', 'info', 'debug', 'trace']
 // the fields the form shows a conflict under; any other comes as a banner
-const SHOWN = new Set(['name', 'gnbId', 'gnbName', 'mcc', 'mnc', 'tac', 'sst', 'sd', 'n2Ip', 'amfIp', 'amfPort', 'upfIp', 'upfPort', 'hostInterface', 'hostIp'])
-
-// useHostInterfaces loads the host's interfaces once `enabled` turns on
-// (an external-core profile is being edited).
-function useHostInterfaces(enabled: boolean) {
-  const [list, setList] = useState<HostInterface[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    if (!enabled || list) return
-    api.hostInterfaceList()
-      .then((r) => { setList(r.data); setError(null) })
-      .catch((e) => setError(extractErrorMessage(e, i18n.t('gnbForm.hostIfacesError', { ns: 'ranue' }))))
-  }, [enabled, list])
-  return { list: list ?? [], loaded: list !== null, error }
-}
+const SHOWN = new Set(['name', 'gnbId', 'gnbName', 'mcc', 'mnc', 'tac', 'sst', 'sd', 'n2Ip', 'amfIp', 'amfPort', 'upfIp', 'upfPort', 'localN2Ip', 'localN3Ip'])
+// an external-core gNB's own address: IPv4 with its prefix length (8-30)
+const CIDR = /^(\d{1,3}\.){3}\d{1,3}\/([89]|[12]\d|30)$/
 
 interface Props {
   profiles: ReturnType<typeof useGnbProfiles>
@@ -86,36 +73,27 @@ export default function GnbProfilesPanel({ profiles, selectedId, onSelect, copyO
   const coreChoice = draft.coreNetwork ? draft.coreNetwork : draft.core === 'external' ? 'manual' : 'lab'
   // on free5GC or a free5GC core network the gNB's N2/N3 address is assigned on deploy
   const assigned = !external
-  const hosts = useHostInterfaces(external)
   function pickCore(v: string) {
-    const clear = { amfIp: undefined, amfPort: undefined, upfIp: undefined, upfPort: undefined, hostInterface: undefined, hostIp: undefined, n2Ip: undefined }
+    const clear = { amfIp: undefined, amfPort: undefined, upfIp: undefined, upfPort: undefined, hostInterface: undefined, hostN3Interface: undefined, hostIp: undefined, n2Ip: undefined }
     const n = cores.find((c) => c.id === v)
     if (v === 'lab' || !n) set({ ...clear, core: 'lab', coreNetwork: undefined })
     else if (isFree5gcCore(n)) set({ ...clear, core: 'lab', coreNetwork: v })
-    // an external core: its n2Interface is where the gNB listens; the host
-    // IP is typed in (kept when moving between external cores)
-    else set({ ...clear, core: 'external', coreNetwork: v, hostInterface: n.n2Interface || undefined, hostIp: external ? draft.hostIp : undefined })
+    // an external core: its N2 / N3 interfaces carry the gNB's own N2 / N3
+    // addresses, typed in (kept when moving between external cores)
+    else set({ ...clear, core: 'external', coreNetwork: v, hostInterface: n.n2Interface || undefined, hostN3Interface: n.n3Interface || undefined, localN2Ip: external ? draft.localN2Ip : undefined, localN3Ip: external ? draft.localN3Ip : undefined })
   }
   const conflict = check.byField
 
-  // external core typed in by hand: the interface the gNB listens on, then one of its addresses
-  const iface = hosts.list.find((h) => h.name === draft.hostInterface)
-  const ifaceMissing = Boolean(draft.hostInterface) && hosts.loaded && !iface
-  function pickInterface(name: string) {
-    const h = hosts.list.find((x) => x.name === name)
-    set({ hostInterface: name || undefined, hostIp: h?.addresses[0] ?? undefined })
-  }
-  // a saved external core: the host IP is typed in, an address of its N2 interface
-  const coreIface = onSaved?.n2Interface ? hosts.list.find((h) => h.name === onSaved.n2Interface) : undefined
-  const hostIpProblem = onSaved
-    ? !draft.hostIp?.trim()
-      ? t('gnbForm.hostIpRequired')
-      : !IP.test(draft.hostIp.trim())
-        ? t('gnbForm.hostIpFormat')
-        : coreIface && !coreIface.addresses.includes(draft.hostIp.trim())
-          ? t('gnbForm.hostIpNotOn', { iface: onSaved.n2Interface })
-          : undefined
+  // a saved external core: the gNB's own N2 address is required, N3 is
+  // optional (the N2 one); both with their prefix length
+  const n2Problem = onSaved
+    ? !draft.localN2Ip?.trim()
+      ? t('gnbForm.localIpRequired')
+      : !CIDR.test(draft.localN2Ip.trim()) ? t('gnbForm.localIpFormat') : undefined
     : undefined
+  const n3Problem = onSaved && draft.localN3Ip?.trim() && !CIDR.test(draft.localN3Ip.trim()) ? t('gnbForm.localIpFormat') : undefined
+  const addrProblem = n2Problem ?? n3Problem
+  const n3Iface = onSaved ? onSaved.n3Interface || onSaved.n2Interface : undefined
 
   async function save() {
     setSaving(true)
@@ -141,7 +119,7 @@ export default function GnbProfilesPanel({ profiles, selectedId, onSelect, copyO
       <div className={ps.saveBar}>
         <span className={ps.saveState}>{hasConflicts ? t('form.conflicts', { count: check.conflicts.length }) : isNew ? t('form.notSaved') : dirty ? t('form.unsaved') : tc('word.saved')}</span>
         {draft.id && dirty && <Button small onClick={() => setDraft(base)}>{tc('action.discard')}</Button>}
-        <Button kind="primary" small busy={saving} disabled={hasConflicts || Boolean(hostIpProblem) || (!dirty && !isNew)} title={hasConflicts ? t('form.resolveFirst') : hostIpProblem} onClick={save}>
+        <Button kind="primary" small busy={saving} disabled={hasConflicts || Boolean(addrProblem) || (!dirty && !isNew)} title={hasConflicts ? t('form.resolveFirst') : addrProblem} onClick={save}>
           {isNew ? tc('action.saveProfile') : tc('action.save')}
         </Button>
       </div>
@@ -182,29 +160,44 @@ export default function GnbProfilesPanel({ profiles, selectedId, onSelect, copyO
               <div className={ps.field}><label>AMF (N2)</label><span className={ps.readonly}>{onSaved.n2Ip}</span></div>
               <div className={ps.field}><label>UPF (N3)</label><span className={ps.readonly}>{onSaved.n3Ip}</span></div>
               <div className={ps.field}>
-                <label>{t('gnbForm.hostInterface')}</label>
-                <span className={ps.readonly}>{onSaved.n2Interface ? t('gnbForm.listensOn', { iface: onSaved.n2Interface }) : '—'}</span>
+                <label>{t('gnbForm.n2Interface')}</label>
+                <span className={ps.readonly}>{onSaved.n2Interface || '—'}</span>
                 <span className={ps.fieldHint}>{onSaved.n2Interface ? t('gnbForm.n2IfaceOf', { name: onSaved.name }) : t('gnbForm.noN2Iface', { name: onSaved.name })}</span>
               </div>
               <div className={ps.field}>
-                <label htmlFor="gnb-hostip">{t('gnbForm.hostIp')}</label>
+                <label htmlFor="gnb-n2addr">{t('gnbForm.n2Address')}</label>
                 <input
-                  id="gnb-hostip"
-                  className={`${ps.input} ${hostIpProblem || conflict('hostIp') ? ps.inputBad : ''}`}
-                  list="gnb-hostip-options"
+                  id="gnb-n2addr"
+                  className={`${ps.input} ${n2Problem || conflict('localN2Ip') ? ps.inputBad : ''}`}
                   spellCheck={false}
                   autoComplete="off"
-                  placeholder={coreIface?.addresses[0] ?? t('gnbForm.hostIpPlaceholder')}
-                  value={draft.hostIp ?? ''}
-                  onChange={(e) => set({ hostIp: e.target.value || undefined })}
+                  placeholder="192.168.20.10/24"
+                  value={draft.localN2Ip ?? ''}
+                  onChange={(e) => set({ localN2Ip: e.target.value || undefined })}
                 />
-                <datalist id="gnb-hostip-options">
-                  {(coreIface?.addresses ?? []).map((a) => <option key={a} value={a} />)}
-                </datalist>
-                <span className={ps.fieldHint}>{hostIpProblem ?? (coreIface?.addresses.length ? t('gnbForm.hostIpHintList', { iface: onSaved.n2Interface || t('gnbForm.itsN2Iface'), list: coreIface.addresses.join(', ') }) : t('gnbForm.hostIpHint', { iface: onSaved.n2Interface || t('gnbForm.itsN2Iface') }))}</span>
-                <ConflictNote conflict={conflict('hostIp')} onUse={(v) => set({ hostIp: v })} />
+                <span className={ps.fieldHint}>{n2Problem ?? t('gnbForm.n2AddrHint', { iface: onSaved.n2Interface || '—' })}</span>
+                <ConflictNote conflict={conflict('localN2Ip')} onUse={(v) => set({ localN2Ip: v })} />
               </div>
-              <span className={`${ps.fieldHint} ${ps.wide}`}>{t('gnbForm.hostNetHint')}</span>
+              <div className={ps.field}>
+                <label>{t('gnbForm.n3Interface')}</label>
+                <span className={ps.readonly}>{n3Iface || '—'}</span>
+                <span className={ps.fieldHint}>{t('gnbForm.n3IfaceOf', { name: onSaved.name })}</span>
+              </div>
+              <div className={ps.field}>
+                <label htmlFor="gnb-n3addr">{t('gnbForm.n3Address')}</label>
+                <input
+                  id="gnb-n3addr"
+                  className={`${ps.input} ${n3Problem || conflict('localN3Ip') ? ps.inputBad : ''}`}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={draft.localN2Ip || t('gnbForm.sameAsN2')}
+                  value={draft.localN3Ip ?? ''}
+                  onChange={(e) => set({ localN3Ip: e.target.value || undefined })}
+                />
+                <span className={ps.fieldHint}>{n3Problem ?? t('gnbForm.n3AddrHint')}</span>
+                <ConflictNote conflict={conflict('localN3Ip')} onUse={(v) => set({ localN3Ip: v })} />
+              </div>
+              <span className={`${ps.fieldHint} ${ps.wide}`}>{t('gnbForm.addrNetHint')}</span>
             </>
           )}
           {external && !onSaved && (
@@ -213,29 +206,7 @@ export default function GnbProfilesPanel({ profiles, selectedId, onSelect, copyO
               <Field label={t('gnbForm.amfPort')} type="number" value={draft.amfPort ?? ''} onChange={(v) => set({ amfPort: v === '' ? undefined : Number(v) })} hint={t('gnbForm.emptyIs', { value: 38412 })} conflict={conflict('amfPort')} />
               <Field label="UPF N3 IP" value={draft.upfIp ?? ''} onChange={(v) => set({ upfIp: v })} pattern={IP} conflict={conflict('upfIp')} />
               <Field label={t('gnbForm.upfPort')} type="number" value={draft.upfPort ?? ''} onChange={(v) => set({ upfPort: v === '' ? undefined : Number(v) })} hint={t('gnbForm.emptyIs', { value: 2152 })} conflict={conflict('upfPort')} />
-              <div className={ps.field}>
-                <label htmlFor="gnb-iface">{t('gnbForm.hostInterface')}</label>
-                <select id="gnb-iface" className={`${ps.input} ${ifaceMissing || conflict('hostInterface') ? ps.inputBad : ''}`} value={draft.hostInterface ?? ''} onChange={(e) => pickInterface(e.target.value)}>
-                  <option value="">{!hosts.loaded ? t('gnbForm.loading') : t('gnbForm.pickIface')}</option>
-                  {hosts.list.map((h) => <option key={h.name} value={h.name}>{h.name} · {h.addresses.join(', ')}</option>)}
-                  {ifaceMissing && <option value={draft.hostInterface}>{t('gnbForm.notOnHost', { name: draft.hostInterface })}</option>}
-                </select>
-                {hosts.error && <span className={ps.fieldHint}>{hosts.error}</span>}
-                <ConflictNote conflict={conflict('hostInterface')} onUse={pickInterface} />
-              </div>
-              <div className={ps.field}>
-                <label htmlFor="gnb-hostip">{t('gnbForm.hostIp')}</label>
-                {iface && iface.addresses.length > 1
-                  ? (
-                    <select id="gnb-hostip" className={`${ps.input} ${conflict('hostIp') ? ps.inputBad : ''}`} value={draft.hostIp ?? ''} onChange={(e) => set({ hostIp: e.target.value })}>
-                      {!iface.addresses.includes(draft.hostIp ?? '') && <option value={draft.hostIp ?? ''}>{draft.hostIp || t('gnbForm.pickAddress')}</option>}
-                      {iface.addresses.map((a) => <option key={a} value={a}>{a}</option>)}
-                    </select>
-                  )
-                  : <span id="gnb-hostip" className={ps.readonly}>{draft.hostIp || '—'}</span>}
-                <ConflictNote conflict={conflict('hostIp')} onUse={(v) => set({ hostIp: v })} />
-              </div>
-              <span className={`${ps.fieldHint} ${ps.wide}`}>{t('gnbForm.hostNetHint')}</span>
+              <p className={`${ps.banner} ${ps.bannerWarn} ${ps.wide}`}>{t('gnbForm.manualGone')}</p>
             </>
           )}
           <RadioFields draft={draft} set={set} />

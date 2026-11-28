@@ -41,7 +41,9 @@ func normalizeCoreNetwork(n *model.CoreNetwork) *model.ErrorDetail {
 	if n.IsFree5gc() {
 		return nil
 	}
-	n.Slot, n.WebconsolePort = 0, 0
+	// an external core's slot (its xn network) is fru-lab's, assigned on
+	// save
+	n.WebconsolePort = 0
 	n.N2Ip, n.N3Ip = strings.TrimSpace(n.N2Ip), strings.TrimSpace(n.N3Ip)
 	n.N2Interface, n.N3Interface = strings.TrimSpace(n.N2Interface), strings.TrimSpace(n.N3Interface)
 	switch {
@@ -112,6 +114,29 @@ func assignFree5gcCore(n *model.CoreNetwork, existing *model.CoreNetwork, others
 	return nil
 }
 
+// assignExternalSlot gives external core n its slot (kept from existing,
+// else the lowest one no other external core takes): the slot picks the
+// xn network its gNBs' API and Xn are on.
+func assignExternalSlot(n *model.CoreNetwork, existing *model.CoreNetwork, others []model.CoreNetwork) *model.ErrorDetail {
+	if existing != nil && !existing.IsFree5gc() && existing.Slot >= 1 && existing.Slot <= flctx.MaxExternalSlot {
+		n.Slot = existing.Slot
+		return nil
+	}
+	taken := map[int]bool{}
+	for _, o := range others {
+		if o.ID != n.ID && !o.IsFree5gc() {
+			taken[o.Slot] = true
+		}
+	}
+	for s := 1; s <= flctx.MaxExternalSlot; s++ {
+		if !taken[s] {
+			n.Slot = s
+			return nil
+		}
+	}
+	return conflict("all %d external core network slots are taken; delete one first", flctx.MaxExternalSlot)
+}
+
 // coreNameTaken says whether name clashes with the lab core or another
 // saved core network (names are compared ignoring case).
 func coreNameTaken(name, id string, others []model.CoreNetwork) string {
@@ -167,6 +192,8 @@ func (p *Processor) SaveCoreNetwork(id string, n *model.CoreNetwork) (*model.Cor
 		if detail := assignFree5gcCore(n, existing, others, p.FlContext.WebconsoleBasePort()); detail != nil {
 			return nil, detail
 		}
+	} else if detail := assignExternalSlot(n, existing, others); detail != nil {
+		return nil, detail
 	}
 	if err := p.FlContext.SaveCoreNetwork(n); err != nil {
 		return nil, internal(err)

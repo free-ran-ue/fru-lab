@@ -22,6 +22,11 @@ import (
 //	                                                                                           gnb-ran .200-.250
 //	cn-ran-<coreId>   frulab-cn-ran-<slot>    10.0.(100+slot).0/24  like cn-ran                like cn-ran
 //	sbi-<coreId>      frulab-core-<id>_sbi    10.0.(110+slot).0/24  .1 gw                      docker .2-.254
+//	xn-<coreId>       frulab-xn-<slot>        10.0.(130+slot).0/24  .1 gw                      gnb-xn .20-.254
+//
+// An external core (slot 1-90 of its own) has an xn pool: the network its
+// gNBs' API and Xn are on (their N2 / N3 are the user's addresses on a
+// macvlan network over the core's host interfaces, see gnbConfig.go).
 //
 // The SBI networks belong to their core's compose project (created and
 // removed with it); fru-lab creates the cn-ran and ran-ue networks itself.
@@ -34,6 +39,8 @@ const (
 	RangeGnbN2 = "gnb-n2"
 	// where UEs dial a gNB, on ran-ue
 	RangeGnbRan = "gnb-ran"
+	// an external-core gNB's API / Xn address, on its core's xn pool
+	RangeGnbXn = "gnb-xn"
 	// what Docker hands out itself (UEs on ran-ue, the NFs on SBI)
 	RangeDocker = "docker"
 
@@ -48,6 +55,7 @@ const (
 	// the roles of a gNB's leases
 	LeaseRoleN2  = "n2"
 	LeaseRoleRan = "ran"
+	LeaseRoleXn  = "xn"
 
 	CnRanNetwork = "frulab-cn-ran"
 	RanUeNetwork = "frulab-ran-ue"
@@ -245,6 +253,30 @@ func coreSbiPool(coreID string, slot int) IpamPool {
 		fmt.Sprintf("Service-based interface between the NFs of free5GC core network slot %d", slot), target, coreContainerPrefix(slot))
 }
 
+// MaxExternalSlot is the highest slot of an external core.
+const MaxExternalSlot = 90
+
+// externalXnPrefix starts the name of every external core's xn network.
+const externalXnPrefix = "frulab-xn-"
+
+// ExternalXnNetwork is the xn network of the external core in slot.
+func ExternalXnNetwork(slot int) string {
+	return fmt.Sprintf("%s%d", externalXnPrefix, slot)
+}
+
+// externalXnPool is the xn pool of external core coreID in slot slot:
+// frulab-xn-<slot>, 10.0.(130+slot).0/24, its gNBs' API and Xn.
+func externalXnPool(coreID string, slot int) IpamPool {
+	subnet := subnet24(130 + slot)
+	return IpamPool{
+		ID: "xn-" + coreID, Network: ExternalXnNetwork(slot), Subnet: subnet, CoreID: coreID, BridgeName: fmt.Sprintf("docker-xn%d", slot),
+		Purpose:  fmt.Sprintf("API and Xn of the gNBs on external core slot %d", slot),
+		Reserved: []IpamReserved{{hostOf(subnet, 1), RoleGateway}},
+		Ranges:   []IpamRange{{RangeGnbXn, hostOf(subnet, 20), hostOf(subnet, 254)}},
+		managed:  true,
+	}
+}
+
 // coreContainerPrefix starts every container name of the core in slot.
 func coreContainerPrefix(slot int) string {
 	return fmt.Sprintf("c%d-", slot)
@@ -271,6 +303,24 @@ func ipamPlan(cores []model.CoreNetwork) []IpamPool {
 		cnRan.Purpose = "N2 / N3 between core network " + n.Name + " and its gNBs"
 		sbi.Purpose = "Service-based interface between the NFs of core network " + n.Name
 		plan = append(plan, cnRan, sbi)
+	}
+	// every external core's xn pool (by slot)
+	ext := make([]model.CoreNetwork, 0, len(cores))
+	for _, n := range cores {
+		if !n.IsFree5gc() && n.Slot >= 1 && n.Slot <= MaxExternalSlot {
+			ext = append(ext, n)
+		}
+	}
+	sort.SliceStable(ext, func(i, j int) bool { return ext[i].Slot < ext[j].Slot })
+	seenExt := map[int]bool{}
+	for _, n := range ext {
+		if seenExt[n.Slot] {
+			continue
+		}
+		seenExt[n.Slot] = true
+		xn := externalXnPool(n.ID, n.Slot)
+		xn.Purpose = "API and Xn of the gNBs on external core " + n.Name
+		plan = append(plan, xn)
 	}
 	return plan
 }

@@ -3,10 +3,12 @@ services:
     container_name: fru-lab
     image: alonza0314/fru-lab:latest
     command: ./fru-lab -c config.yaml
-    expose:
-      - "8888"
-    ports:
-      - "8888:8888"
+    # the host's network: fru-lab sees the host's interfaces (for external
+    # cores and their gNBs, which run on the host network too), checks its
+    # address plan against the host's networks, and reaches every lab
+    # container directly (e.g. a gNB's API for handovers). It listens on
+    # the host's port 8888 (backend.port in config.yaml).
+    network_mode: host
     volumes:
       - ./config.yaml:/frulab/config.yaml
       - /var/lib/frulab/db:/frulab/db
@@ -19,7 +21,4 @@ services:
       # you change it, and match config.yaml's deploy.workDir to it.
       - /var/lib/frulab/deploy:/var/lib/frulab/deploy
       - /var/run/docker.sock:/var/run/docker.sock
-    extra_hosts:
-      # free5GC's webconsole is published on the host; this name reaches it
-      - "host.docker.internal:host-gateway"
 

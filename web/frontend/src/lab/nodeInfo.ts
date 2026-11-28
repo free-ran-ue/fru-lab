@@ -85,7 +85,7 @@ export function nodeInfo(lab: Lab, id: string): NodeInfo | null {
       rows: [
         { k: 'AMF', v: [...new Set(ext.map((g) => g.deployment?.amfIp).filter(Boolean))].join(', ') || '—' },
         { k: t('node.gnbsOnIt'), v: ext.map((g) => g.profileName).join(', ') || '—' },
-        { k: t('node.gnbHostIp'), v: ext.map((g) => g.deployment?.hostIp).filter(Boolean).join(', ') || '—' },
+        { k: t('node.gnbHostIp'), v: ext.map((g) => g.deployment?.n2Ip || g.deployment?.hostIp).filter(Boolean).join(', ') || '—' },
       ],
     }
   }
@@ -124,7 +124,9 @@ export function nodeInfo(lab: Lab, id: string): NodeInfo | null {
       rows: [
         { k: tc('word.profile'), v: gnb.profileName },
         { k: t('node.core'), v: gnb.coreNetwork ? (lab.coreNetworks.networks.find((n) => n.id === gnb.coreNetwork)?.name ?? t('graph.deletedCore')) : gnb.core === 'external' ? t('graph.externalAmf', { ip: d?.amfIp ?? '' }) : t('graph.labFree5gc') },
-        ...(d?.n2Ip ? [{ k: 'N2/N3 IP', v: d.n2Ip }] : []),
+        ...(d?.n2Ip ? [{ k: d.n3Ip ? 'N2 IP' : 'N2/N3 IP', v: d.n2Ip }] : []),
+        ...(d?.n3Ip ? [{ k: 'N3 IP', v: d.n3Ip }] : []),
+        ...(d?.apiIp && d.apiIp !== d.n2Ip ? [{ k: 'API / Xn IP', v: d.apiIp }] : []),
         ...(d?.ranIp ? [{ k: t('node.ranIpAuto'), v: d.ranIp }] : []),
         ...(gnb.sd ? [{ k: 'SD', v: gnb.sd }] : []),
         { k: t('node.uesAttached'), v: lab.upUes.filter((r) => ueGnbId(lab, r) === gnb.id).length },

@@ -54,7 +54,7 @@ export interface CoreNetwork {
      */
     'kind'?: CoreNetworkKindEnum;
     /**
-     * kind free5gc - 1 to 9, unique; picks its networks (cn-ran 10.0.(100+slot).0/24, SBI 10.0.(110+slot).0/24), its container name prefix and its webconsole port.
+     * kind free5gc - 1 to 9, unique among them; picks its networks (cn-ran 10.0.(100+slot).0/24, SBI 10.0.(110+slot).0/24), its container name prefix and its webconsole port. Kind external - 1 to 90, unique among them; picks the xn network its gNBs\' API and Xn are on (frulab-xn-<slot>, 10.0.(130+slot).0/24).
      */
     'slot'?: number;
     /**
@@ -161,13 +161,29 @@ export interface GnbDeployment {
     'gnbName'?: string;
     'sd'?: string;
     /**
-     * Its N2/N3 address (cn-ran, or the host\'s address on an external core).
+     * Its N2 address - its cn-ran address on the lab free5GC or a free5gc core network (N3 too), or its own address (localN2Ip) on an external core.
      */
     'n2Ip'?: string;
     /**
-     * Where UEs dial it (ran-ue), picked by fru-lab; the host address on an external core.
+     * External core only - its own N3 address, when it differs from n2Ip.
+     */
+    'n3Ip'?: string;
+    /**
+     * Where its API and Xn listen - its cn-ran address, or its address on its external core\'s xn network (frulab-xn-<slot>), leased by fru-lab.
+     */
+    'apiIp'?: string;
+    /**
+     * Where UEs dial it (ran-ue), leased by fru-lab.
      */
     'ranIp'?: string;
+    /**
+     * External core only - the host interface its N3 address is on (hostInterface is N2\'s).
+     */
+    'hostN3Interface'?: string;
+    /**
+     * External core only - the macvlan networks of its N2 / N3 addresses (frulab-mv-<interface>-<subnet>).
+     */
+    'macvlanNetworks'?: Array<string>;
     /**
      * The core network it attached to (a core network id); empty for the lab free5GC.
      */
@@ -215,11 +231,24 @@ export interface GnbProfile {
      */
     'n2Ip'?: string;
     /**
-     * External core only - the host interface the gNB listens on (see /api/host/interfaces).
+     * External core only - the host interface its N2 address goes on - the saved core network\'s n2Interface (see /api/host/interfaces).
      */
     'hostInterface'?: string;
     /**
-     * External core only - the IPv4 address the gNB listens on, typed in; UEs dial it too. On a saved external core network it must be an address of that core\'s n2Interface (which becomes hostInterface). Unique among the external gNB profiles.
+     * External core only - the gNB\'s own N2 address with its prefix length, typed in. On deploy the gNB joins a macvlan network over hostInterface for that subnet at this address (its own MAC on that LAN; the host\'s own addresses and its gateway are refused). Unique among the external gNB profiles\' N2 / N3 addresses.
+     */
+    'localN2Ip'?: string;
+    /**
+     * External core only - the gNB\'s own N3 address with its prefix length, on hostN3Interface; empty for the same address as N2. On one interface and subnet N2 and N3 must be the same address.
+     */
+    'localN3Ip'?: string;
+    /**
+     * External core only - the host interface the N3 address goes on - the saved core network\'s n3Interface (else its n2Interface).
+     */
+    'hostN3Interface'?: string;
+    /**
+     * Read as localN2Ip (a profile saved before it); cleared on save.
+     * @deprecated
      */
     'hostIp'?: string;
     /**
@@ -1764,7 +1793,7 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             };
         },
         /**
-         * The interfaces with an IPv4 address an external-core gNB can listen on (loopback and Docker\'s own bridges and veths are left out).
+         * The host\'s interfaces with an IPv4 address an external-core gNB (which runs on the host network) can listen on and an external core is reached through; loopback and Docker\'s own bridges and veths are left out. fru-lab reads its own interfaces, so in a container it runs on the host network (docker/docker-compose.yaml).
          * @summary List the host\'s network interfaces
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -2760,7 +2789,7 @@ export const DefaultApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
-         * The interfaces with an IPv4 address an external-core gNB can listen on (loopback and Docker\'s own bridges and veths are left out).
+         * The host\'s interfaces with an IPv4 address an external-core gNB (which runs on the host network) can listen on and an external core is reached through; loopback and Docker\'s own bridges and veths are left out. fru-lab reads its own interfaces, so in a container it runs on the host network (docker/docker-compose.yaml).
          * @summary List the host\'s network interfaces
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -3280,7 +3309,7 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
             return localVarFp.handoverConfigSet(handoverConfig, options).then((request) => request(axios, basePath));
         },
         /**
-         * The interfaces with an IPv4 address an external-core gNB can listen on (loopback and Docker\'s own bridges and veths are left out).
+         * The host\'s interfaces with an IPv4 address an external-core gNB (which runs on the host network) can listen on and an external core is reached through; loopback and Docker\'s own bridges and veths are left out. fru-lab reads its own interfaces, so in a container it runs on the host network (docker/docker-compose.yaml).
          * @summary List the host\'s network interfaces
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -3781,7 +3810,7 @@ export class DefaultApi extends BaseAPI {
     }
 
     /**
-     * The interfaces with an IPv4 address an external-core gNB can listen on (loopback and Docker\'s own bridges and veths are left out).
+     * The host\'s interfaces with an IPv4 address an external-core gNB (which runs on the host network) can listen on and an external core is reached through; loopback and Docker\'s own bridges and veths are left out. fru-lab reads its own interfaces, so in a container it runs on the host network (docker/docker-compose.yaml).
      * @summary List the host\'s network interfaces
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

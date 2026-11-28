@@ -33,7 +33,9 @@ type View = { kind: 'profile'; id: string } | { kind: 'new'; from?: string }
 // a profile's N2/N3 address: the typed-in host IP on an external core;
 // on free5GC or a free5GC core network it is assigned on deploy (the
 // running gNB's deployment.n2Ip)
-const addrOf = (p: GnbProfile, g?: LabGnb) => g?.deployment?.n2Ip || g?.deployment?.hostIp || (p.core === 'external' ? p.hostIp || '—' : i18n.t('ran.onDeploy', { ns: 'ranue' }))
+// a gNB's N2 address: deployed, else an external one's own (typed in), else
+// assigned on deploy
+const addrOf = (p: GnbProfile, g?: LabGnb) => g?.deployment?.n2Ip || g?.deployment?.hostIp || (p.core === 'external' ? p.localN2Ip || p.hostIp || '—' : i18n.t('ran.onDeploy', { ns: 'ranue' }))
 
 // FreeRanPage is everything about gNBs on one page. Every gNB profile is
 // one gNB and one row. Actions sit in two fixed places only:
@@ -202,7 +204,7 @@ export default function FreeRanPage() {
   }
 
   // top to bottom by profile name, A to Z, until a header is clicked
-  const shown = [...profiles].sort((a, b) => compareValues(a.name, b.name, 'asc')).filter((p) => (show === 'all' || runningOf(p.id)) && (!find || `${p.name} ${addrOf(p, runningOf(p.id))} ${p.hostIp ?? ''} ${p.gnbId} ${coreOf(p)}`.toLowerCase().includes(find.toLowerCase())))
+  const shown = [...profiles].sort((a, b) => compareValues(a.name, b.name, 'asc')).filter((p) => (show === 'all' || runningOf(p.id)) && (!find || `${p.name} ${addrOf(p, runningOf(p.id))} ${p.localN2Ip ?? ''} ${p.localN3Ip ?? ''} ${p.gnbId} ${coreOf(p)}`.toLowerCase().includes(find.toLowerCase())))
 
   const list = (
     <ItemList
@@ -250,8 +252,13 @@ export default function FreeRanPage() {
           <KV rows={[
             { k: t('ran.colCore'), v: coreOf(p) },
             { k: 'gNB ID', v: p.gnbId },
-            { k: p.core === 'external' ? t('ran.hostIpN2N3') : 'N2/N3 IP', v: p.core === 'external' ? addrOf(p) : t('ran.assignedOnDeploy') },
-            ...(p.core === 'external' && p.hostInterface ? [{ k: t('gnbForm.hostInterface'), v: p.hostInterface }] : []),
+            ...(p.core === 'external'
+              ? [
+                { k: t('ran.n2Own'), v: `${addrOf(p)}${p.hostInterface ? ` · ${p.hostInterface}` : ''}` },
+                { k: t('ran.n3Own'), v: `${p.localN3Ip || addrOf(p)}${p.hostN3Interface || p.hostInterface ? ` · ${p.hostN3Interface || p.hostInterface}` : ''}` },
+                { k: t('ran.apiXn'), v: t('ran.pickedOnDeploy') },
+              ]
+              : [{ k: 'N2/N3 IP', v: t('ran.assignedOnDeploy') }]),
             { k: 'RAN IP', v: t('ran.pickedOnDeploy') },
             { k: 'PLMN', v: `${p.mcc}${p.mnc}` },
             { k: 'TAC', v: p.tac },
@@ -271,8 +278,13 @@ export default function FreeRanPage() {
           <KV rows={[
             { k: t('ran.colCore'), v: coreOfGnb(g) },
             { k: 'gNB ID', v: d?.gnbId || '—' },
-            { k: g.core === 'external' ? t('ran.hostIpN2N3') : t('ran.n2n3Assigned'), v: d?.n2Ip || d?.hostIp || '—' },
-            ...(g.core === 'external' && d?.hostInterface ? [{ k: t('gnbForm.hostInterface'), v: d.hostInterface }] : []),
+            ...(g.core === 'external'
+              ? [
+                { k: t('ran.n2Own'), v: `${d?.n2Ip || d?.hostIp || '—'}${d?.hostInterface ? ` · ${d.hostInterface}` : ''}` },
+                { k: t('ran.n3Own'), v: `${d?.n3Ip || d?.n2Ip || '—'}${d?.hostN3Interface || d?.hostInterface ? ` · ${d?.hostN3Interface || d?.hostInterface}` : ''}` },
+                { k: t('ran.apiXn'), v: d?.apiIp || '—' },
+              ]
+              : [{ k: t('ran.n2n3Assigned'), v: d?.n2Ip || '—' }]),
             { k: t('ran.ranIpAuto'), v: d?.ranIp || '—' },
             { k: 'SD', v: g.sd || '—' },
             { k: 'NG Setup', v: ngSetup ? <><Dot status={ngSetup.level === 'error' ? 'unhealthy' : 'running'} /> {ngSetup.level === 'error' ? t('ran.ngFailed') : t('ran.ngDone')}</> : t('ran.ngWaiting') },
