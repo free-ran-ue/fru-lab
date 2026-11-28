@@ -20,7 +20,7 @@ func TestRoutesRegister(t *testing.T) {
 	for _, want := range []string{
 		"GET /api/deploy/cores", "POST /api/deploy/cores/:id", "DELETE /api/deploy/cores/:id", "GET /api/deploy/cores/:id/logs",
 		"PUT /api/core-networks/:id", "GET /api/core-networks/:id/webconsole/*path", "POST /api/core-networks/:id/webconsole/*path",
-		"GET /api/ipam",
+		"GET /api/ipam", "GET /api/radio", "PUT /api/radio/positions", "PUT /api/radio/handover",
 	} {
 		if !found[want] {
 			t.Errorf("route %s is missing", want)

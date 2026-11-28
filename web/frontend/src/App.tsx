@@ -15,15 +15,19 @@ import FreeRanPage from './page/ran/FreeRanPage'
 import FreeUePage from './page/ue/FreeUePage'
 import { LabProvider } from './lab/LabContext'
 import { EventsProvider } from './lab/console/EventsContext'
+import { RadioProvider } from './lab/twin/RadioContext'
 
-// Signed in: one lab poller and one set of log streams for every view.
+// Signed in: one lab poller, one radio poller and one set of log streams
+// for every view.
 function SignedIn() {
   if (!localStorage.getItem('token')) return <Navigate to="/login" replace />
   return (
     <LabProvider>
-      <EventsProvider>
-        <Outlet />
-      </EventsProvider>
+      <RadioProvider>
+        <EventsProvider>
+          <Outlet />
+        </EventsProvider>
+      </RadioProvider>
     </LabProvider>
   )
 }

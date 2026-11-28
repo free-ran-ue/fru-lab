@@ -879,6 +879,9 @@ func (c *composeContext) loadUeProject(ctx context.Context, instanceID string, c
 		if err := restoreScriptPermissions(workingDir); err != nil {
 			return nil, fmt.Errorf("failed to restore script permissions for ue instance %s: %v", instanceID, err)
 		}
+		if err := writeUeConfig(workingDir, cfg); err != nil {
+			return nil, fmt.Errorf("failed to write the config of ue instance %s: %v", instanceID, err)
+		}
 	}
 
 	project, err := loader.LoadWithContext(ctx, types.ConfigDetails{

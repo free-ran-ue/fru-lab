@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	fru "github.com/free-ran-ue/free-ran-ue/v2/model"
+	"github.com/free-ran-ue/util"
+	"gopkg.in/yaml.v2"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -14,17 +17,36 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 )
 
-// A lab-core gNB listens on its profile's N2 IP and the picked ran-ue IP.
-func TestRenderGnbConfigLab(t *testing.T) {
-	p := DefaultGnbProfile()
-	p.N2Ip = "10.0.1.21"
-	got, err := RenderGnbConfig(&p, "10.0.2.201")
+// renderGnb renders p's config and reads it back the way free-ran-ue does.
+func renderGnb(t *testing.T, p *model.GnbProfile, ranIp string) fru.GnbIE {
+	t.Helper()
+	raw, err := RenderGnbConfig(p, ranIp)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`amfN2Ip: "10.0.1.3"`, `upfN3Ip: "10.0.1.5"`, `ranN2Ip: "10.0.1.21"`, `ranN3Ip: "10.0.1.21"`, `ranControlPlaneIp: "10.0.2.201"`, `ip: "10.0.1.21"`, `gnbId: "000314"`, `sd: "010203"`} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in\n%s", want, got)
+	var cfg fru.GnbConfig
+	if err := yaml.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatalf("%v in\n%s", err, raw)
+	}
+	return cfg.Gnb
+}
+
+// A lab-core gNB listens on its profile's N2 IP and the picked ran-ue IP,
+// with Xn on at its N2 address (free-ran-ue v2.6.1: no dial target).
+func TestRenderGnbConfigLab(t *testing.T) {
+	p := DefaultGnbProfile()
+	p.N2Ip = "10.0.1.21"
+	g := renderGnb(t, &p, "10.0.2.201")
+	for name, c := range map[string][2]any{
+		"amfN2Ip": {g.AmfN2Ip, "10.0.1.3"}, "upfN3Ip": {g.UpfN3Ip, "10.0.1.5"},
+		"ranN2Ip": {g.RanN2Ip, "10.0.1.21"}, "ranN3Ip": {g.RanN3Ip, "10.0.1.21"},
+		"ranControlPlaneIp": {g.RanControlPlaneIp, "10.0.2.201"}, "api.ip": {g.Api.Ip, "10.0.1.21"}, "api.port": {g.Api.Port, GnbApiPort},
+		"gnbId": {g.GnbId, "000314"}, "tac": {g.Tai.Tac, "000001"}, "sd": {g.Snssai.Sd, "010203"},
+		"xn.enable": {g.XnInterface.Enable, true}, "xn.ip": {g.XnInterface.XnListenIp, "10.0.1.21"}, "xn.port": {g.XnInterface.XnListenPort, GnbXnPort},
+		"xn.dialIp": {g.XnInterface.XnDialIp, ""},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("%s = %v, want %v", name, c[0], c[1])
 		}
 	}
 }
@@ -33,14 +55,27 @@ func TestRenderGnbConfigLab(t *testing.T) {
 func TestRenderGnbConfigExternal(t *testing.T) {
 	p := DefaultGnbProfile()
 	p.Core, p.AmfIp, p.AmfPort, p.UpfIp, p.UpfPort, p.HostIp = model.GnbCoreExternal, "192.168.1.10", 38412, "192.168.1.11", 2152, "192.168.1.50"
-	got, err := RenderGnbConfig(&p, "ignored")
+	g := renderGnb(t, &p, "ignored")
+	if g.AmfN2Ip != "192.168.1.10" || g.UpfN3Ip != "192.168.1.11" || g.RanN2Ip != "192.168.1.50" || g.RanControlPlaneIp != "192.168.1.50" || g.XnInterface.XnListenIp != "192.168.1.50" {
+		t.Errorf("unexpected addresses: %+v", g)
+	}
+}
+
+// A UE's config reads back with its subscriber's values; numeric-looking
+// strings (MSIN, OP, SQN) stay strings.
+func TestRenderUeConfig(t *testing.T) {
+	raw, err := RenderUeConfig(&UeInstanceConfig{Mcc: "208", Mnc: "93", Msin: "0000000001", PermanentKey: "8baf", OpValue: "8e27", Amf: "8000", Sqn: "000000000023", Dnn: "internet", Sst: "1", Sd: "010203", RanIp: "10.0.2.200"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`amfN2Ip: "192.168.1.10"`, `upfN3Ip: "192.168.1.11"`, `ranN2Ip: "192.168.1.50"`, `ranControlPlaneIp: "192.168.1.50"`} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in\n%s", want, got)
-		}
+	var cfg fru.UeConfig
+	if err := yaml.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	u := cfg.Ue
+	if u.Msin != "0000000001" || u.AuthenticationSubscription.EncOpcKey != "8e27" || u.AuthenticationSubscription.SequenceNumber != "000000000023" ||
+		u.RanControlPlaneIp != "10.0.2.200" || u.PduSession.Snssai.Sd != "010203" || !u.IntegrityAlgorithm.Nia2 || !u.CipheringAlgorithm.Nea0 || string(u.AccessType) != "3GPP_ACCESS" {
+		t.Errorf("unexpected ue config: %+v", u)
 	}
 }
 
@@ -117,9 +152,9 @@ func TestMaterializeLabGnbInstance(t *testing.T) {
 	if project.Networks["cn-ran"].Name != CnRanNetwork || project.Networks["ran-ue"].Name != RanUeNetwork {
 		t.Fatalf("networks %+v", project.Networks)
 	}
-	cfg, _ := os.ReadFile(filepath.Join(c.workDir, target, "config", "gnbcfg.yaml"))
-	if !strings.Contains(string(cfg), `ranControlPlaneIp: "10.0.2.200"`) {
-		t.Fatalf("gnbcfg.yaml\n%s", cfg)
+	var cfg fru.GnbConfig
+	if err := util.LoadFromYaml(filepath.Join(c.workDir, target, "config", "gnbcfg.yaml"), &cfg); err != nil || cfg.Gnb.RanControlPlaneIp != "10.0.2.200" {
+		t.Fatalf("gnbcfg.yaml %+v (%v)", cfg.Gnb, err)
 	}
 	if got := c.GnbInstanceDeployment(p.ID); got == nil || got.RanIp != "10.0.2.200" {
 		t.Fatalf("deployment %+v", got)

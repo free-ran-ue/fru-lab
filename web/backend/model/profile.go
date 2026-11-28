@@ -40,10 +40,12 @@ type GnbProfile struct {
 	// lab (it joins that core's cn-ran network); kind external makes Core
 	// external, with the core's AMF / UPF and N2 interface on deploy
 	CoreNetwork string `json:"coreNetwork,omitempty"`
-	// the simulated radio reach in metres, where the signal falls to 1%;
-	// 0 is unlimited. Only the UI's map uses it.
-	RadioRange float64 `json:"radioRange,omitempty"`
-	LogLevel   string  `json:"logLevel"`
+	// the simulated radio (see GnbRadio): SS/PBCH block power (dBm per
+	// resource element), carrier frequency (MHz) and path-loss exponent
+	SsbPower         float64 `json:"ssbPower"`
+	Frequency        float64 `json:"frequency"`
+	PathLossExponent float64 `json:"pathLossExponent"`
+	LogLevel         string  `json:"logLevel"`
 
 	UpdatedAt time.Time `json:"updatedAt"`
 }

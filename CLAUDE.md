@@ -18,6 +18,7 @@ fru-lab is a GUI-driven 5G lab: from the browser it deploys free5GC cores and fr
 
 - **API first.** Every REST endpoint lives in `web/openapi.yaml`. Change the YAML, run `make openapi`, then use the generated client (`api` from `src/apiClient.ts`; `webconsoleClient()` from `src/webconsoleApiClient.ts`). Never hand-write `fetch` / `axios` calls to REST paths. Only the WebSocket streams (`/api/stream/logs`, terminals) are built by hand, because the generator can't produce them.
 - **Don't run a second fru-lab against the Docker daemon a real lab uses.** Every instance controls the same compose projects and networks (`frulab-*`). Stopping one with Ctrl+C / SIGTERM tears down every lab container and network on the host, whichever instance deployed them. Use SIGKILL to stop an instance without the teardown.
+- **Import free-ran-ue, don't re-write it.** gNB / UE configs are free-ran-ue's own structs (`github.com/free-ran-ue/free-ran-ue/v2/model`) written with `util.SaveToYaml` (`internal/context/freeRanUeConfig.go`); calls to a gNB's API use its `constant.API_REQUEST_*` paths, `console/model` request/response types and `util.SendHttpRequest`, the way its console does. Bump the version in `go.mod` and let the build show what changed.
 - **Verify with builds and unit tests.** UI changes are checked by a person running the app; don't deploy labs or take screenshots to verify.
 - **Commits:** only when asked, and no AI co-author / attribution trailers.
 
@@ -31,7 +32,7 @@ Layers: `internal/api_*.go` (gin handlers, routes) → `internal/processor` (val
   - `gnb-<profileId>`: one gNB per gNB profile.
   - `ue` instances `imsi-<…>`: one container per UE.
 - **Profiles are records:** a gNB profile is one gNB, a UE profile is one UE. Nothing deploys without a saved profile.
-  - gNB profiles carry a preset core (`coreNetwork`) and an optional `radioRange` (metres; 0 = unlimited). It is only used by the UI map.
+  - gNB profiles carry a preset core (`coreNetwork`) and the simulated radio (`ssbPower`, `frequency`, `pathLossExponent`; see Radio and handover).
   - UE profiles carry a preset gNB (`gnbProfileId`).
   - A deploy request can override either preset (`core`, or `gnb` / `"auto"`).
 - **Core networks** (`/api/core-networks`):
@@ -52,6 +53,16 @@ Layers: `internal/api_*.go` (gin handlers, routes) → `internal/processor` (val
   - A core can't stop while a gNB on it runs.
   - A gNB can't stop while a UE recorded on it runs.
   - A UE needs a running gNB.
+- **Radio and handover** (`model/radio.go`, `internal/processor/radio.go`, `/api/radio…`): kept close to a real cell.
+  - The UDP links between gNB and UE containers are the physical layer, so the radio is simulated. The Twin sends where every UE and gNB is (metres, `PUT /api/radio/positions`, throttled while dragging).
+  - Model: `RSRP(d) = ssbPower − (20·log10(f/MHz) − 27.55 + 10·n·log10(d))`, d ≥ 1 m, clamped to SS-RSRP's reporting range (−156…−31 dBm). Per gNB profile: `ssbPower` (dBm, SIB1 ss-PBCH-BlockPower), `frequency` (MHz), `pathLossExponent` n; a profile saved without them gets 18 dBm / 3500 MHz / 3 (`model.FillGnbRadio`). Out of coverage under q-RxLevMin −124 dBm (display only: UEs never detach).
+  - Every 200 ms (the measurement period) each placed UE's RSRP of every gNB on its core goes through the L3 filter `F = (1−a)F + a·M`, `a = 1/2^(k/4)`.
+  - Events (TS 38.331, no cell offsets): A2 entering `Ms + Hys < A2` → measuring, target = strongest other running gNB on the **same core and slice** (never across cores); A2 leaving `Ms − Hys > A2` stops it. Then A3 `Mn − Hys > Mp + Off` or A5 `Mp + Hys < T1 ∧ Mn − Hys > T2`, held for the time-to-trigger, triggers the handover.
+  - Handover is off by default; the config (event, thresholds, offset, hysteresis, TTT and k from 3GPP's allowed values) is saved in bbolt (`/api/radio/handover`). Defaults: A2 −100 dBm, A3 offset 3 dB, A5 −110/−105 dBm, hysteresis 1 dB, TTT 320 ms, k 4.
+  - The trigger asks the target gNB for its Xn listen address (`GET /api/gnb/xn`), then calls the source gNB's handover API (`POST http://<n2Ip>:40104/api/gnb/ue/handover/target {imsi, xnDialIp, xnDialPort}`).
+  - Success re-records the UE on the target (`SetUeGnb`: the `fru-lab-gnb` file and the RAN IPs in its `uecfg.yaml`), so dependency rules and views follow it. Failure retries after 10 s, at most 3 times per target.
+  - Every step is a radio event (in memory, last 1000), merged into the Events timeline as source `Handover` / the UE.
+  - gNB configs enable Xn (`xnInterface`, listen at the N2 address, port 31415; no `xnDialIp`: it comes with the trigger).
 - **Shutdown:** `FlContext.Release` releases compose before the DB, because the teardown reads the plan.
   - Teardown order: UEs → gNBs → extra cores → lab free5GC → the `frulab-*` networks.
 
@@ -90,7 +101,8 @@ React 19 + Vite + CSS Modules. One shared state: `lab/useLab.ts` via `LabContext
 - **Twin** (`lab/twin/TwinView.tsx`):
   - A grid map with four layers (UE, gNB, Core, DN) that can be shown, hidden or locked.
   - Every point is draggable and snaps to the grid. Positions are kept in localStorage, and the scale (metres per cell) is configurable.
-  - Radio model (`lab/twin/signal.ts`): `S(d) = 1 / (1 + 99 (d/R)²)`. That is 100% at the gNB and 1% at the radio range R, then inverse-square and never 0. It is display only; UEs never detach because of it.
+  - Radio model (`lab/twin/signal.ts`, the same formula as `model.GnbRadio`): RSRP in dBm, coverage painted from −70 dBm down to q-RxLevMin. The gNB profile form edits SSB power, frequency and n, with sample RSRPs.
+  - The Layers panel holds the Handover switch and measurement settings (`HandoverPanel.tsx`). `RadioContext.tsx` polls `/api/radio`; the UE card shows instant and L3 RSRP, state, target and the TTT running; a UE's target is drawn as a dashed line, solid while handing over.
 - **Terminals:** `workbench/TerminalDock.tsx` on the Overview, with split panes by dragging tabs. A shell that exits closes its pane.
 - **Style:** an "engineering workbench" look.
   - No gradients, bouncy motion, big radii, glow or emoji.

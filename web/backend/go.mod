@@ -8,13 +8,16 @@ require (
 	github.com/containerd/errdefs v1.0.0
 	github.com/docker/cli v29.10.0+incompatible
 	github.com/docker/compose/v5 v5.8.0
-	github.com/free-ran-ue/util v0.2.1
+	github.com/free-ran-ue/free-ran-ue/v2 v2.6.1
+	github.com/free-ran-ue/util v0.2.3
+	github.com/free5gc/openapi v1.3.0
 	github.com/gin-gonic/gin v1.12.0
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/moby/moby/api v1.57.0
 	github.com/moby/moby/client v0.6.3
 	github.com/spf13/cobra v1.10.2
 	go.etcd.io/bbolt v1.5.0
+	gopkg.in/yaml.v2 v2.4.0
 )
 
 require (
@@ -47,10 +50,8 @@ require (
 	github.com/docker/secrets-engine/client v0.2.2 // indirect
 	github.com/docker/secrets-engine/x v0.8.5 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
-	github.com/free-ran-ue/free-ran-ue/v2 v2.5.0 // indirect
 	github.com/free5gc/nas v1.3.1 // indirect
 	github.com/free5gc/ngap v1.2.0 // indirect
-	github.com/free5gc/openapi v1.3.0 // indirect
 	github.com/fsnotify/fsevents v0.2.0 // indirect
 	github.com/fvbommel/sortorder v1.2.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.12 // indirect
@@ -149,7 +150,6 @@ require (
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/ini.v1 v1.67.3 // indirect
-	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gotest.tools/v3 v3.5.2 // indirect
 	tags.cncf.io/container-device-interface v1.1.1 // indirect
 )

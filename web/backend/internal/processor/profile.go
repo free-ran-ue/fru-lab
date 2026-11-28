@@ -65,6 +65,7 @@ func normalizeGnbProfile(p *model.GnbProfile) *model.ErrorDetail {
 	if p.LogLevel == "" {
 		p.LogLevel = "info"
 	}
+	model.FillGnbRadio(p)
 	if p.Core == "" {
 		p.Core = model.GnbCoreLab
 	}
@@ -84,8 +85,12 @@ func normalizeGnbProfile(p *model.GnbProfile) *model.ErrorDetail {
 		return bad("sd must be 6 hex digits")
 	case !logLevels[p.LogLevel]:
 		return bad("unknown log level %s", p.LogLevel)
-	case p.RadioRange < 0 || p.RadioRange > 1e6 || math.IsNaN(p.RadioRange):
-		return bad("radioRange must be 0 (unlimited) to 1000000 metres")
+	case !inRange(p.SsbPower, model.SsbPowerMin, model.SsbPowerMax):
+		return bad("ssbPower must be %g to %g dBm", model.SsbPowerMin, model.SsbPowerMax)
+	case !inRange(p.Frequency, model.FrequencyMin, model.FrequencyMax):
+		return bad("frequency must be %g to %g MHz", model.FrequencyMin, model.FrequencyMax)
+	case !inRange(p.PathLossExponent, model.PleMin, model.PleMax):
+		return bad("pathLossExponent must be %g to %g", model.PleMin, model.PleMax)
 	}
 	switch p.Core {
 	case model.GnbCoreLab:
@@ -379,4 +384,9 @@ func (p *Processor) RenderUeProfile(ctx context.Context, prof *model.UeProfile) 
 		return nil, internal(err)
 	}
 	return &model.ResponseRenderedConfig{Yaml: yaml}, nil
+}
+
+// inRange tells whether v is a number in [lo, hi].
+func inRange(v, lo, hi float64) bool {
+	return !math.IsNaN(v) && v >= lo && v <= hi
 }

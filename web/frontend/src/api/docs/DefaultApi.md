@@ -33,6 +33,8 @@ All URIs are relative to *http://127.0.0.1:5000*
 |[**gnbProfileList**](#gnbprofilelist) | **GET** /api/profiles/gnb | List the saved gNB profiles|
 |[**gnbProfileRender**](#gnbprofilerender) | **POST** /api/profiles/gnb/render | Preview the config file a gNB profile deploys|
 |[**gnbProfileUpdate**](#gnbprofileupdate) | **PUT** /api/profiles/gnb/{id} | Update a gNB profile|
+|[**handoverConfigGet**](#handoverconfigget) | **GET** /api/radio/handover | The handover config|
+|[**handoverConfigSet**](#handoverconfigset) | **PUT** /api/radio/handover | Turn handover on or off and set its measurement configuration|
 |[**hostInterfaceList**](#hostinterfacelist) | **GET** /api/host/interfaces | List the host\&#39;s network interfaces|
 |[**imageList**](#imagelist) | **GET** /api/images | List the images this app deploys|
 |[**imagePull**](#imagepull) | **POST** /api/images/{key}/pull | Pull an image|
@@ -40,6 +42,8 @@ All URIs are relative to *http://127.0.0.1:5000*
 |[**ipamView**](#ipamview) | **GET** /api/ipam | The lab\&#39;s address plan and who holds what|
 |[**login**](#login) | **POST** /api/login | Login|
 |[**logout**](#logout) | **POST** /api/logout | Logout|
+|[**radioPositionsSet**](#radiopositionsset) | **PUT** /api/radio/positions | Tell fru-lab where the map has every UE and gNB|
+|[**radioState**](#radiostate) | **GET** /api/radio | The simulated radio of every placed UE and the radio events|
 |[**ueProfileBulkCreate**](#ueprofilebulkcreate) | **POST** /api/profiles/ue/bulk | Create several ue profiles from one|
 |[**ueProfileCheck**](#ueprofilecheck) | **POST** /api/profiles/ue/check | Check a ue profile for conflicts with the saved ones|
 |[**ueProfileCreate**](#ueprofilecreate) | **POST** /api/profiles/ue | Save a new UE profile|
@@ -1564,6 +1568,104 @@ const { status, data } = await apiInstance.gnbProfileUpdate(
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
+# **handoverConfigGet**
+> HandoverConfig handoverConfigGet()
+
+
+### Example
+
+```typescript
+import {
+    DefaultApi,
+    Configuration
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new DefaultApi(configuration);
+
+const { status, data } = await apiInstance.handoverConfigGet();
+```
+
+### Parameters
+This endpoint does not have any parameters.
+
+
+### Return type
+
+**HandoverConfig**
+
+### Authorization
+
+[bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** | OK |  -  |
+|**401** | Unauthorized |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **handoverConfigSet**
+> HandoverConfig handoverConfigSet(handoverConfig)
+
+
+### Example
+
+```typescript
+import {
+    DefaultApi,
+    Configuration,
+    HandoverConfig
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new DefaultApi(configuration);
+
+let handoverConfig: HandoverConfig; //
+
+const { status, data } = await apiInstance.handoverConfigSet(
+    handoverConfig
+);
+```
+
+### Parameters
+
+|Name | Type | Description  | Notes|
+|------------- | ------------- | ------------- | -------------|
+| **handoverConfig** | **HandoverConfig**|  | |
+
+
+### Return type
+
+**HandoverConfig**
+
+### Authorization
+
+[bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** | OK, the saved config |  -  |
+|**400** | Bad Request - a value outside 3GPP\&#39;s range |  -  |
+|**401** | Unauthorized |  -  |
+|**500** | The config could not be saved |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
 # **hostInterfaceList**
 > Array<HostInterface> hostInterfaceList()
 
@@ -1904,6 +2006,105 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**204** | No Content |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **radioPositionsSet**
+> RadioState radioPositionsSet(radioPositions)
+
+Replaces the positions (in metres) the radio is computed from, used from the next measurement period; the map sends them while points are dragged.
+
+### Example
+
+```typescript
+import {
+    DefaultApi,
+    Configuration,
+    RadioPositions
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new DefaultApi(configuration);
+
+let radioPositions: RadioPositions; //
+
+const { status, data } = await apiInstance.radioPositionsSet(
+    radioPositions
+);
+```
+
+### Parameters
+
+|Name | Type | Description  | Notes|
+|------------- | ------------- | ------------- | -------------|
+| **radioPositions** | **RadioPositions**|  | |
+
+
+### Return type
+
+**RadioState**
+
+### Authorization
+
+[bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** | OK, the radio state after the move |  -  |
+|**400** | Bad Request - an invalid position |  -  |
+|**401** | Unauthorized |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **radioState**
+> RadioState radioState()
+
+fru-lab computes each UE\'s RSRP of every gNB from where the Overview map has it (see /api/radio/positions; log-distance path loss, see GnbProfile.ssbPower), L3-filters it every 200 ms and, with handover on, runs events A2 and A3 / A5 to hand UEs over between gNBs of the same core. Returns every placed UE\'s radio state and the latest radio events, oldest first.
+
+### Example
+
+```typescript
+import {
+    DefaultApi,
+    Configuration
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new DefaultApi(configuration);
+
+const { status, data } = await apiInstance.radioState();
+```
+
+### Parameters
+This endpoint does not have any parameters.
+
+
+### Return type
+
+**RadioState**
+
+### Authorization
+
+[bearerAuth](../README.md#bearerAuth)
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** | OK |  -  |
+|**401** | Unauthorized |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 

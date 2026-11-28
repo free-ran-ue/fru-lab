@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLab } from '../LabContext'
+import { useRadio } from '../twin/RadioContext'
 import { parseEvent, type LabEvent, type UeStage } from './events'
 import { openLogStream, sourceKey, type LogSource } from './stream'
 
@@ -30,6 +31,7 @@ const EventsContext = createContext<Events>({ events: [], ueLive: {}, clear: () 
 // Events tab lists them; the canvas marks each UE with its last stage.
 export function EventsProvider({ children }: { children: ReactNode }) {
   const lab = useLab()
+  const { radio } = useRadio()
   const [events, setEvents] = useState<LabEvent[]>([])
   const seen = useRef(new Set<string>())
   const pending = useRef<LabEvent[]>([])
@@ -69,6 +71,25 @@ export function EventsProvider({ children }: { children: ReactNode }) {
   }, [keys])
 
   useEffect(() => () => { for (const close of streams.current.values()) close() }, [])
+
+  // the radio manager's events (signal under the decision value, target
+  // picked, handover triggered / done / failed): fru-lab's own, not a log
+  const radioEvents = radio?.events
+  useEffect(() => {
+    for (const r of radioEvents ?? []) {
+      const id = `radio:${r.id}:${r.t}`
+      if (seen.current.has(id)) continue
+      seen.current.add(id)
+      pending.current.push({
+        id,
+        t: Date.parse(r.t) || Date.now(),
+        node: r.ue ? `ue:${r.ue}` : 'handover',
+        level: r.level as LabEvent['level'],
+        text: r.text,
+        ue: r.ue ? { id: r.ue } : undefined,
+      })
+    }
+  }, [radioEvents])
 
   // batch incoming events into one render every 300 ms
   useEffect(() => {
