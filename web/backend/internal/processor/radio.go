@@ -244,7 +244,7 @@ func (p *Processor) SetHandoverConfig(cfg *model.HandoverConfig) (*model.Handove
 	r := p.radio
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	was := r.cfg.Enabled
+	was, old := r.cfg.Enabled, r.cfg
 	r.cfg = *cfg
 	if was != cfg.Enabled {
 		for _, t := range r.tracks {
@@ -255,7 +255,7 @@ func (p *Processor) SetHandoverConfig(cfg *model.HandoverConfig) (*model.Handove
 		} else {
 			r.addEvent("", "info", "Handover off")
 		}
-	} else if cfg.Enabled {
+	} else if cfg.Enabled && old != *cfg {
 		r.addEvent("", "info", "Handover settings: "+describeConfig(cfg))
 	}
 	return cfg, nil

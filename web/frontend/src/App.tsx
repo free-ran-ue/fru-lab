@@ -8,6 +8,7 @@ import LogsPage from './page/overview/LogsPage'
 import EventsPage from './page/overview/EventsPage'
 import ImagesPage from './page/images/ImagesPage'
 import AddressesPage from './page/addresses/AddressesPage'
+import GuidePage from './page/guide/GuidePage'
 import CoreNetworkPage from './page/core/CoreNetworkPage'
 import CoreNetworksPage from './page/core/CoreNetworksPage'
 import ExternalCorePage from './page/core/ExternalCorePage'
@@ -59,6 +60,7 @@ export default function App() {
         <Route path="/logs" element={<LogsPage />} />
         <Route path="/images" element={<ImagesPage />} />
         <Route path="/addresses" element={<AddressesPage />} />
+        <Route path="/guide" element={<GuidePage />} />
       </Route>
       {/* Subscribers moved under Core Network */}
       <Route path="/subscribers/*" element={<Navigate to="/core-network/lab/subscribers" replace />} />
