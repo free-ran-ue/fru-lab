@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router-dom'
 import styles from './lab-core-tabs.module.css'
 
@@ -8,10 +9,12 @@ const tabClass = ({ isActive }: { isActive: boolean }) => `${styles.tab} ${isAct
 // path: /core-network/lab for the lab free5GC, /core-network/n/<id> for a
 // free5GC core network.
 export default function LabCoreTabs({ base = '/core-network/lab', label = 'free5GC' }: { base?: string; label?: string }) {
+  const { t } = useTranslation('core')
+  const { t: tc } = useTranslation()
   return (
     <nav className={styles.tabs} aria-label={label}>
-      <NavLink to={base} end className={tabClass}>Network functions</NavLink>
-      <NavLink to={`${base}/subscribers`} className={tabClass}>Subscribers</NavLink>
+      <NavLink to={base} end className={tabClass}>{t('networkFunctions')}</NavLink>
+      <NavLink to={`${base}/subscribers`} className={tabClass}>{tc('word.subscribers')}</NavLink>
     </nav>
   )
 }

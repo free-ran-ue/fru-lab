@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { AxiosPromise } from 'axios'
 import type { DeployStatusResponse, DeployLogsResponse, GnbDeployment, MessageResponse } from '../api'
 import type { DeploymentNode, NetworkFunction, NodeStatus } from './types'
+import i18n from '../i18n'
 
 const POLL_INTERVAL_MS = 4000
 
@@ -25,9 +26,9 @@ export function useDeployTarget(
   const [node, setNode] = useState<DeploymentNode>({
     id,
     label,
-    sublabel: 'Checking status…',
+    sublabel: i18n.t('lab.checking', { ns: 'ranue' }),
     status: 'stopped',
-    template: 'basic (built-in template)',
+    template: i18n.t('lab.builtInTemplate', { ns: 'ranue' }),
     lastDeployed: '—',
   })
   const [networkFunctions, setNetworkFunctions] = useState<NetworkFunction[]>([])
@@ -53,7 +54,7 @@ export function useDeployTarget(
       label,
       sublabel: formatSublabel(services.length),
       status: response.data.status as NodeStatus,
-      template: 'basic (built-in template)',
+      template: i18n.t('lab.builtInTemplate', { ns: 'ranue' }),
       lastDeployed: response.data.lastDeployed
         ? new Date(response.data.lastDeployed).toLocaleString()
         : '—',

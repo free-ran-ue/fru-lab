@@ -1,3 +1,4 @@
+import i18n from '../../i18n'
 import type { Free5gcTemplate } from '../free5gcTemplate'
 import type { NodeStatus } from '../types'
 import type { Lab, LabGnb } from '../useLab'
@@ -83,6 +84,7 @@ const mid = (a: Box, b: Box, horizontal: boolean, text: string) => (horizontal
 const up = (s: NodeStatus | undefined) => s === 'running'
 
 export function buildGraph(lab: Lab, focus: Focus, previewTemplate: Free5gcTemplate, ueLive: Record<string, UeLive> = {}): Graph {
+  const t = i18n.getFixedT(null, 'overview')
   const nodes: CanvasNode[] = []
   const links: CanvasLink[] = []
   const frames: CanvasFrame[] = []
@@ -103,14 +105,14 @@ export function buildGraph(lab: Lab, focus: Focus, previewTemplate: Free5gcTempl
   const shownGnbs = lab.gnbs.length ? lab.gnbs : [null]
   const gnbs: { id: string; box: Box; status: NodeStatus; label: string; sub: string; tag: string; sd: string }[] = shownGnbs.map((g, i) => {
     const box = { x: gnbX, y: 260 + (i - (shownGnbs.length - 1) / 2) * GNB_STEP, ...BIG }
-    if (!g) return { id: ID.gnbNone, box, status: 'stopped' as NodeStatus, label: 'gNB', sub: 'not deployed', tag: '0 UE attached', sd: '' }
+    if (!g) return { id: ID.gnbNone, box, status: 'stopped' as NodeStatus, label: 'gNB', sub: t('graph.notDeployed'), tag: t('graph.ueAttached', { n: 0 }), sd: '' }
     return {
       id: g.id,
       box,
       status: g.status,
       label: g.profileName,
       sub: g.name,
-      tag: `${lab.upUes.filter((r) => ueGnbId(lab, r) === g.id).length} UE attached`,
+      tag: t('graph.ueAttached', { n: lab.upUes.filter((r) => ueGnbId(lab, r) === g.id).length }),
       sd: g.sd,
     }
   })
@@ -154,11 +156,11 @@ export function buildGraph(lab: Lab, focus: Focus, previewTemplate: Free5gcTempl
       const r = i % UE_ROWS
       const shift = (cols - 1 - c) % 2 ? step / 2 : 0
       const box = { x: gnbX - 140 - UE.w - (cols - 1 - c) * (UE.w + 40), y: top + r * step + shift, ...UE }
-      nodes.push({ id: ID.fleet, ...box, icon: 'fleet', label: `+${hidden + 1} more UEs`, tag: 'see the list', compact: true })
+      nodes.push({ id: ID.fleet, ...box, icon: 'fleet', label: t('graph.moreUes', { n: hidden + 1 }), tag: t('graph.seeList'), compact: true })
     }
     if (rows.length === 0) {
       const box = { x: gnbX - 110 - BIG.w, y: 260, ...BIG }
-      nodes.push({ id: ID.fleet, ...box, icon: 'fleet', label: 'No UEs yet', sub: 'create a UE profile' })
+      nodes.push({ id: ID.fleet, ...box, icon: 'fleet', label: t('graph.noUes'), sub: t('graph.createUeProfile') })
       links.push({ id: 'uu:empty', from: ID.fleet, to: gnbs[0].id, d: hCurve(box, gnbs[0].box), dashed: true })
     }
   } else {
@@ -168,8 +170,8 @@ export function buildGraph(lab: Lab, focus: Focus, previewTemplate: Free5gcTempl
       id: ID.fleet,
       ...box,
       icon: 'fleet',
-      label: 'UE fleet',
-      sub: `${counts.running} / ${counts.total} running`,
+      label: t('graph.ueFleet'),
+      sub: t('graph.fleetRunning', { running: counts.running, total: counts.total }),
       status: lab.nodes.ue.status,
       dots: lab.ue.rows.map((r) => ({ id: r.ueId, status: r.status })),
       ghost: focus === 'core',
@@ -252,8 +254,8 @@ export function buildGraph(lab: Lab, focus: Focus, previewTemplate: Free5gcTempl
       y: fy,
       w: right - fx,
       h: bottom - fy,
-      label: 'free5GC core',
-      sub: `${templateLabel(template).toUpperCase()} · ${nfs.length ? `${lab.healthyNfs}/${nfs.length} NF` : lab.runningTemplate ? '' : 'preview'}`,
+      label: t('graph.free5gcCore'),
+      sub: `${templateLabel(template).toUpperCase()} · ${nfs.length ? `${lab.healthyNfs}/${nfs.length} NF` : lab.runningTemplate ? '' : t('graph.preview')}`,
       status: coreStatus,
     })
     coreRight = right
@@ -262,14 +264,14 @@ export function buildGraph(lab: Lab, focus: Focus, previewTemplate: Free5gcTempl
     const nfs = lab.free5gc.networkFunctions
     const ext = lab.externalGnbs[0]?.deployment
     nodes.push(externalCore
-      ? { id: ID.core, ...box, icon: 'core', label: 'External core', sub: `AMF ${ext?.amfIp ?? ''}`, tag: 'outside the lab', ghost: focus !== 'all' }
+      ? { id: ID.core, ...box, icon: 'core', label: t('graph.externalCore'), sub: `AMF ${ext?.amfIp ?? ''}`, tag: t('graph.outsideLab'), ghost: focus !== 'all' }
       : {
         id: ID.core,
         ...box,
         icon: 'core',
-        label: 'free5GC core',
-        sub: lab.runningTemplate ? templateLabel(template) : 'not deployed',
-        tag: nfs.length ? `${lab.healthyNfs} / ${nfs.length} NF healthy` : undefined,
+        label: t('graph.free5gcCore'),
+        sub: lab.runningTemplate ? templateLabel(template) : t('graph.notDeployed'),
+        tag: nfs.length ? t('graph.nfHealthy', { healthy: lab.healthyNfs, total: nfs.length }) : undefined,
         status: coreStatus,
         ghost: focus !== 'all',
       })
@@ -319,8 +321,8 @@ const MAX_OVERVIEW_UES = 24
 const RADIO_GAP = 150
 
 const gnbSub = (g: LabGnb, lab: Lab) => (g.coreNetwork
-  ? (lab.coreNetworks.networks.find((n) => n.id === g.coreNetwork)?.name ?? 'a deleted core')
-  : g.core === 'external' ? `external · AMF ${g.deployment?.amfIp ?? ''}` : 'lab free5GC')
+  ? (lab.coreNetworks.networks.find((n) => n.id === g.coreNetwork)?.name ?? i18n.t('graph.deletedCore', { ns: 'overview' }))
+  : g.core === 'external' ? i18n.t('graph.externalAmf', { ns: 'overview', ip: g.deployment?.amfIp ?? '' }) : i18n.t('graph.labFree5gc', { ns: 'overview' }))
 
 // buildOverviewGraph is the overview map: every connected UE on the radio
 // to its gNB, every running gNB, the core(s) as one node each and the data
@@ -337,6 +339,7 @@ export interface OverviewCore {
 // overviewCores is which cores the Overview shows, in order, and which of
 // them each gNB belongs to (every gNB lands on a shown core).
 export function overviewCores(lab: Lab): { specs: OverviewCore[]; laneOf: (g: LabGnb) => string } {
+  const t = i18n.getFixedT(null, 'overview')
   const coreStatus = lab.nodes.core.status
   // ----- which cores show: the lab free5GC once deployed, every free5GC
   // core network that is up (or has a gNB on it), every enabled core
@@ -363,7 +366,7 @@ export function overviewCores(lab: Lab): { specs: OverviewCore[]; laneOf: (g: La
   if (showLab) {
     specs.push({
       id: ID.core,
-      node: { icon: 'core', label: 'free5GC', sub: lab.runningTemplate ? templateLabel(lab.runningTemplate) : 'not deployed', tag: nfs.length ? `${lab.healthyNfs} / ${nfs.length} NF healthy` : undefined, status: coreStatus },
+      node: { icon: 'core', label: 'free5GC', sub: lab.runningTemplate ? templateLabel(lab.runningTemplate) : t('graph.notDeployed'), tag: nfs.length ? t('graph.nfHealthy', { healthy: lab.healthyNfs, total: nfs.length }) : undefined, status: coreStatus },
       live: up(coreStatus),
       dashed: false,
       dns: ['internet'],
@@ -373,18 +376,18 @@ export function overviewCores(lab: Lab): { specs: OverviewCore[]; laneOf: (g: La
     const cnfs = c.networkFunctions
     specs.push({
       id: `core:${c.id}`,
-      node: { icon: 'core', label: c.name, sub: c.template ? templateLabel(c.template) : 'not deployed', tag: cnfs.length ? `${c.healthyNfs} / ${cnfs.length} NF healthy` : 'free5GC on this host', status: c.status },
+      node: { icon: 'core', label: c.name, sub: c.template ? templateLabel(c.template) : t('graph.notDeployed'), tag: cnfs.length ? t('graph.nfHealthy', { healthy: c.healthyNfs, total: cnfs.length }) : t('graph.onThisHost'), status: c.status },
       live: up(c.status),
       dashed: false,
       dns: c.network.dns.length ? c.network.dns.map((d) => d.name) : ['internet'],
     })
   }
   for (const n of enabled) {
-    specs.push({ id: `core:${n.id}`, node: { icon: 'core', label: n.name, sub: `AMF ${n.n2Ip ?? ''}`, tag: 'outside the lab' }, live: true, dashed: false, dns: n.dns.map((d) => d.name) })
+    specs.push({ id: `core:${n.id}`, node: { icon: 'core', label: n.name, sub: `AMF ${n.n2Ip ?? ''}`, tag: t('graph.outsideLab') }, live: true, dashed: false, dns: n.dns.map((d) => d.name) })
   }
   if (orphans.length) {
     const amfs = [...new Set(orphans.map((g) => g.deployment?.amfIp).filter(Boolean))]
-    specs.push({ id: ID.externalCore, node: { icon: 'core', label: 'External core', sub: `AMF ${amfs.join(', ')}`, tag: 'not in Core Network' }, live: false, dashed: true, dns: [] })
+    specs.push({ id: ID.externalCore, node: { icon: 'core', label: t('graph.externalCore'), sub: `AMF ${amfs.join(', ')}`, tag: t('graph.notInCoreNetwork') }, live: false, dashed: true, dns: [] })
   }
 
   const laneOf = (g: LabGnb) => (specs.some((c) => c.id === coreOfGnb(g)) ? coreOfGnb(g) : specs[0].id)
@@ -392,6 +395,7 @@ export function overviewCores(lab: Lab): { specs: OverviewCore[]; laneOf: (g: La
 }
 
 export function buildOverviewGraph(lab: Lab, ueLive: Record<string, UeLive> = {}): Graph {
+  const t = i18n.getFixedT(null, 'overview')
   const nodes: CanvasNode[] = []
   const links: CanvasLink[] = []
   const upUes = lab.upUes
@@ -449,7 +453,7 @@ export function buildOverviewGraph(lab: Lab, ueLive: Record<string, UeLive> = {}
       gnbBoxes.set(g.id, box)
       const ues = uesOf(g)
       const attached = upUes.filter((r) => ueGnbId(lab, r) === g.id && ueLive[r.ueId]?.stage !== 'failed').length
-      nodes.push({ id: g.id, ...box, icon: 'gnb', label: g.profileName, sub: gnbSub(g, lab), tag: `${attached} UE connected`, status: g.status })
+      nodes.push({ id: g.id, ...box, icon: 'gnb', label: g.profileName, sub: gnbSub(g, lab), tag: t('graph.ueConnected', { n: attached }), status: g.status })
       const count = ueCount(g)
       const top = slotMid - (count * STEP - UE_GAP) / 2
       ues.forEach((row, j) => {
@@ -461,7 +465,7 @@ export function buildOverviewGraph(lab: Lab, ueLive: Record<string, UeLive> = {}
         links.push({ id: `uu:${row.ueId}`, from: id, to: g.id, d: hCurve(ub, box), live: up(row.status) && up(g.status), radio: true, label: mid(ub, box, true, 'Uu') })
       })
       if (g === moreGnb) {
-        nodes.push({ id: ID.fleet, x: 0, y: top + ues.length * STEP, ...UE, icon: 'fleet', label: `+${hidden + 1} more UEs`, tag: 'see free-ue', compact: true })
+        nodes.push({ id: ID.fleet, x: 0, y: top + ues.length * STEP, ...UE, icon: 'fleet', label: t('graph.moreUes', { n: hidden + 1 }), tag: t('graph.seeFreeUe'), compact: true })
       }
       gy += slots[i] + SLOT_GAP
     })
@@ -469,13 +473,13 @@ export function buildOverviewGraph(lab: Lab, ueLive: Record<string, UeLive> = {}
     if (lane === lanes[0] && lab.gnbs.length === 0) {
       const box = { x: gnbX, y: laneMid - BIG.h / 2, ...BIG }
       gnbBoxes.set(ID.gnbNone, box)
-      nodes.push({ id: ID.gnbNone, ...box, icon: 'gnb', label: 'gNB', sub: 'not deployed', tag: '0 UE connected', status: 'stopped', ghost: true })
+      nodes.push({ id: ID.gnbNone, ...box, icon: 'gnb', label: 'gNB', sub: t('graph.notDeployed'), tag: t('graph.ueConnected', { n: 0 }), status: 'stopped', ghost: true })
     }
     y += laneH + LANE_GAP
   }
   if (upUes.length === 0) {
     const mid0 = placed[0].mid
-    nodes.push({ id: ID.fleet, x: UE.w - BIG.w, y: mid0 - BIG.h / 2, ...BIG, icon: 'fleet', label: 'No UE connected', sub: 'launch UEs on free-ue', ghost: true })
+    nodes.push({ id: ID.fleet, x: UE.w - BIG.w, y: mid0 - BIG.h / 2, ...BIG, icon: 'fleet', label: t('graph.noUeConnected'), sub: t('graph.launchUes'), ghost: true })
   }
 
   // gNB to core, within the lane
@@ -507,7 +511,7 @@ export function buildOverviewGraph(lab: Lab, ueLive: Record<string, UeLive> = {}
     floor = top + DN_STEP
     const box = { x: dnX, y: top, ...DNB }
     const id = `${ID.dn}:${w.key}`
-    nodes.push({ id, ...box, icon: 'cloud', label: w.label, sub: w.on.length > 1 ? `DN · ${w.on.length} cores` : 'DN' })
+    nodes.push({ id, ...box, icon: 'cloud', label: w.label, sub: w.on.length > 1 ? t('graph.dnCores', { n: w.on.length }) : 'DN' })
     for (const c of w.on) {
       links.push({ id: `n6:${c.id}:${w.key}`, from: c.id, to: id, d: hCurve(c.box, box), live: c.live, label: mid(c.box, box, true, 'N6') })
     }
@@ -573,7 +577,7 @@ export function buildCoreGraph(core: CoreView): Graph {
     links.push({ id: `${g.id}:n3`, from: g.id, to: core.id, d: curve(right, cy(box) + 10, jx, y3), live })
   })
   if (core.gnbs.length === 0) {
-    nodes.push({ id: `${core.id}:nognb`, x: gx, y: coreMid - BIG.h / 2, ...BIG, icon: 'gnb', label: 'No gNB attached', sub: 'deploy one on free-ran', ghost: true })
+    nodes.push({ id: `${core.id}:nognb`, x: gx, y: coreMid - BIG.h / 2, ...BIG, icon: 'gnb', label: i18n.t('graph.noGnb', { ns: 'overview' }), sub: i18n.t('graph.deployOnRan', { ns: 'overview' }), ghost: true })
   }
 
   // data networks, right of the core

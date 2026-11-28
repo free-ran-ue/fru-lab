@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import AppLayout from '../../components/layout/AppLayout'
 import { sourceKey, type LogSource } from '../../lab/console/stream'
 import LogsTab from '../../lab/workbench/LogsTab'
@@ -10,6 +11,7 @@ import styles from './overview-pages.module.css'
 // NF, a gNB, a UE) and follow it. Other pages' Logs buttons land here with
 // the source already picked (?target=&instance=&service=).
 export default function LogsPage() {
+  const { t } = useTranslation('overview')
   const [params, setParams] = useSearchParams()
   const options = useLogSources()
   const source = sourceFromQuery(params)
@@ -23,10 +25,10 @@ export default function LogsPage() {
   }
 
   return (
-    <AppLayout crumbs={[{ label: 'Logs' }]} fill>
+    <AppLayout crumbs={[{ label: t('page.logs') }]} fill>
       <Workbench
-        title="Logs"
-        status={<><span>sources <b>{options.length}</b></span>{label && <span>following <b>{label}</b></span>}</>}
+        title={t('page.logs')}
+        status={<><span>{t('logs.sources')} <b>{options.length}</b></span>{label && <span>{t('logs.following')} <b>{label}</b></span>}</>}
         body={<div className={styles.panel}><LogsTab options={options} source={source} onSource={pick} /></div>}
       />
     </AppLayout>

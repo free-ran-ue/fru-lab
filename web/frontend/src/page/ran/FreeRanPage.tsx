@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import i18n from '../../i18n'
 import AppLayout from '../../components/layout/AppLayout'
 import { useNotifications } from '../../hooks/useNotifications'
 import { useConfirm } from '../../components/feedback/Feedback'
@@ -31,7 +33,7 @@ type View = { kind: 'profile'; id: string } | { kind: 'new'; from?: string }
 // a profile's N2/N3 address: the typed-in host IP on an external core;
 // on free5GC or a free5GC core network it is assigned on deploy (the
 // running gNB's deployment.n2Ip)
-const addrOf = (p: GnbProfile, g?: LabGnb) => g?.deployment?.n2Ip || g?.deployment?.hostIp || (p.core === 'external' ? p.hostIp || '—' : 'on deploy')
+const addrOf = (p: GnbProfile, g?: LabGnb) => g?.deployment?.n2Ip || g?.deployment?.hostIp || (p.core === 'external' ? p.hostIp || '—' : i18n.t('ran.onDeploy', { ns: 'ranue' }))
 
 // FreeRanPage is everything about gNBs on one page. Every gNB profile is
 // one gNB and one row. Actions sit in two fixed places only:
@@ -43,6 +45,8 @@ const addrOf = (p: GnbProfile, g?: LabGnb) => g?.deployment?.n2Ip || g?.deployme
 // tab (the running gNB) and a Config tab (the profile, Save at its top).
 export default function FreeRanPage() {
   const navigate = useNavigate()
+  const { t } = useTranslation('ranue')
+  const { t: tc } = useTranslation()
   const lab = useLab()
   const { ueLive, events } = useEvents()
   const { gnbInstances, gnbProfiles } = lab
@@ -60,9 +64,9 @@ export default function FreeRanPage() {
   const profiles = gnbProfiles.profiles
   // the core a profile deploys onto by default
   const savedCore = (p: GnbProfile) => (p.coreNetwork ? lab.coreNetworks.networks.find((n) => n.id === p.coreNetwork) : undefined)
-  const coreOf = (p: GnbProfile) => (p.coreNetwork ? (savedCore(p)?.name ?? 'a deleted core') : p.core === 'external' ? `external ${p.amfIp ?? ''}` : 'free5GC')
+  const coreOf = (p: GnbProfile) => (p.coreNetwork ? (savedCore(p)?.name ?? t('ran.deletedCore')) : p.core === 'external' ? t('ran.externalCore', { ip: p.amfIp ?? '' }) : 'free5GC')
   // the core a running gNB attached to
-  const coreOfGnb = (g: LabGnb) => (g.coreNetwork ? (lab.coreNetworks.networks.find((n) => n.id === g.coreNetwork)?.name ?? 'a deleted core') : g.core === 'external' ? `external ${g.deployment?.amfIp ?? ''}` : 'free5GC')
+  const coreOfGnb = (g: LabGnb) => (g.coreNetwork ? (lab.coreNetworks.networks.find((n) => n.id === g.coreNetwork)?.name ?? t('ran.deletedCore')) : g.core === 'external' ? t('ran.externalCore', { ip: g.deployment?.amfIp ?? '' }) : 'free5GC')
   const runningOf = (id?: string) => lab.gnbs.find((g) => g.profileId === id)
   // a UE that failed to register is up but not connected
   const connected = (id: string) => lab.upUes.filter((r) => ueGnbId(lab, r) === id && ueLive[r.ueId]?.stage !== 'failed')
@@ -87,12 +91,12 @@ export default function FreeRanPage() {
   const deployBlocked = (p: GnbProfile) => {
     if (p.coreNetwork) {
       const n = savedCore(p)
-      if (!n) return 'Its core network was deleted'
+      if (!n) return t('ran.blockedDeleted')
       if (isFree5gcCore(n)) {
         const c = lab.free5gcCores.find((x) => x.id === n.id)
-        return c?.status === 'running' ? undefined : `Deploy ${n.name} (Core Network) first, or pick another core`
+        return c?.status === 'running' ? undefined : t('ran.blockedDeployCore', { name: n.name })
       }
-      return !n.enabled ? `Core network ${n.name} is disabled` : undefined
+      return !n.enabled ? t('ran.blockedDisabled', { name: n.name }) : undefined
     }
     return p.core === 'external' ? undefined : lab.blocked.gnbDeploy
   }
@@ -103,31 +107,31 @@ export default function FreeRanPage() {
     if (!p.id) return
     try {
       await gnbInstances.deploy(p.id, core)
-      addSuccess(`gNB ${p.name} is starting${core ? ` on ${coreName(core)}` : ''}`)
+      addSuccess(core ? t('ran.startingOn', { name: p.name, core: coreName(core) }) : t('ran.starting', { name: p.name }))
       pick(p.id)
       setTab('status')
     } catch (error) {
-      addError(extractErrorMessage(error, 'gNB deploy failed'))
+      addError(extractErrorMessage(error, t('ran.deployFailed')))
     }
   }
 
   async function stop(g: LabGnb) {
     try {
       await g.stop()
-      addSuccess(`${g.name} stopped`)
+      addSuccess(t('msg.stopped', { name: g.name }))
     } catch (error) {
-      addError(extractErrorMessage(error, `Failed to stop ${g.name}`))
+      addError(extractErrorMessage(error, t('msg.stopFailed', { name: g.name })))
     }
   }
 
   async function remove(p: GnbProfile) {
-    if (!p.id || !await confirm({ title: `Delete gNB profile ${p.name}?`, message: 'The profile is removed for good. Its gNB is not running.', confirmLabel: 'Delete', danger: true })) return
+    if (!p.id || !await confirm({ title: t('ran.deleteTitle', { name: p.name }), message: t('ran.deleteMsg'), confirmLabel: tc('action.delete'), danger: true })) return
     try {
       await gnbProfiles.remove(p.id)
       setView(null)
-      addSuccess(`Deleted ${p.name}`)
+      addSuccess(t('msg.deleted', { name: p.name }))
     } catch (error) {
-      addError(extractErrorMessage(error, 'Failed to delete the profile'))
+      addError(extractErrorMessage(error, t('msg.deleteFailed')))
     }
   }
 
@@ -141,12 +145,12 @@ export default function FreeRanPage() {
   async function deployMany(targets: GnbProfile[], core: string) {
     let failed = 0
     for (const [i, p] of targets.entries()) {
-      setDeployingMany(`Deploying ${i + 1}/${targets.length}…`)
-      try { await gnbInstances.deploy(p.id!, core) } catch (error) { failed += 1; addError(extractErrorMessage(error, `gNB ${p.name} failed to deploy`)) }
+      setDeployingMany(t('toolbar.deploying', { done: i + 1, total: targets.length }))
+      try { await gnbInstances.deploy(p.id!, core) } catch (error) { failed += 1; addError(extractErrorMessage(error, t('ran.deployOneFailed', { name: p.name }))) }
     }
     setDeployingMany(null)
     setTicked(new Set())
-    if (targets.length > failed) addSuccess(`Started ${targets.length - failed} of ${targets.length} gNB${targets.length === 1 ? '' : 's'}${core ? ` on ${coreName(core)}` : ''}`)
+    if (targets.length > failed) addSuccess(core ? t('ran.startedManyOn', { done: targets.length - failed, count: targets.length, core: coreName(core) }) : t('ran.startedMany', { done: targets.length - failed, count: targets.length }))
   }
 
   // Stop all: every running gNB (each UE on them must be stopped first)
@@ -154,16 +158,16 @@ export default function FreeRanPage() {
     setStoppingAll(true)
     let failed = 0
     for (const g of lab.gnbs) {
-      try { await g.stop() } catch (error) { failed += 1; addError(extractErrorMessage(error, `Failed to stop ${g.name}`)) }
+      try { await g.stop() } catch (error) { failed += 1; addError(extractErrorMessage(error, t('msg.stopFailed', { name: g.name }))) }
     }
     setStoppingAll(false)
-    if (lab.gnbs.length > failed) addSuccess(`Stopped ${lab.gnbs.length - failed} gNB${lab.gnbs.length - failed === 1 ? '' : 's'}`)
+    if (lab.gnbs.length > failed) addSuccess(t('ran.stoppedMany', { count: lab.gnbs.length - failed }))
   }
 
   // Delete selected: the ticked profiles (running ones can't be ticked)
   async function removeTicked() {
     const targets = profiles.filter((p) => p.id && ticked.has(p.id) && !runningOf(p.id))
-    if (targets.length === 0 || !await confirm({ title: `Delete ${targets.length} gNB profile${targets.length === 1 ? '' : 's'}?`, message: <ul>{targets.slice(0, 10).map((p) => <li key={p.id}>{p.name}</li>)}{targets.length > 10 && <li>… {targets.length - 10} more</li>}</ul>, confirmLabel: 'Delete', danger: true })) return
+    if (targets.length === 0 || !await confirm({ title: t('ran.deleteManyTitle', { count: targets.length }), message: <ul>{targets.slice(0, 10).map((p) => <li key={p.id}>{p.name}</li>)}{targets.length > 10 && <li>{t('msg.more', { count: targets.length - 10 })}</li>}</ul>, confirmLabel: tc('action.delete'), danger: true })) return
     setDeleting(true)
     let failed = 0
     for (const p of targets) {
@@ -172,17 +176,17 @@ export default function FreeRanPage() {
     setDeleting(false)
     setTicked(new Set())
     setView(null)
-    if (failed) addError(`${failed} of ${targets.length} profiles could not be deleted`)
-    else addSuccess(`Deleted ${targets.length} gNB profile${targets.length === 1 ? '' : 's'}`)
+    if (failed) addError(t('msg.deleteManyFailed', { failed, total: targets.length }))
+    else addSuccess(t('ran.deletedMany', { count: targets.length }))
   }
 
   async function bulk(count: number) {
     if (!profile?.id) return
     try {
       const created = await gnbProfiles.bulk(profile.id, count)
-      addSuccess(`Created ${created.length} gNB profile${created.length === 1 ? '' : 's'}`)
+      addSuccess(t('ran.created', { count: created.length }))
     } catch (error) {
-      addError(extractErrorMessage(error, 'Bulk create failed'))
+      addError(extractErrorMessage(error, t('msg.bulkFailed')))
     }
   }
 
@@ -191,7 +195,7 @@ export default function FreeRanPage() {
     const g = runningOf(p.id)
     if (g) {
       const blocked = lab.gnbStopBlocked(g.id)
-      return <Button kind="danger" small busy={g.pending} disabled={Boolean(blocked)} title={blocked} onClick={() => stop(g)}>Stop</Button>
+      return <Button kind="danger" small busy={g.pending} disabled={Boolean(blocked)} title={blocked} onClick={() => stop(g)}>{tc('action.stop')}</Button>
     }
     // Deploy opens the cores to deploy onto, the profile's own first
     return <CoreMenu busy={Boolean(p.id && gnbInstances.pending[p.id])} own={{ text: coreOf(p), blocked: deployBlocked(p) }} onPick={(core) => deploy(p, core)} />
@@ -202,12 +206,12 @@ export default function FreeRanPage() {
 
   const list = (
     <ItemList
-      label="gNBs"
-      columns={['Profile', 'Core', 'N2 / host IP', 'UEs']}
+      label={tc('word.gnbs')}
+      columns={[tc('word.profile'), t('ran.colCore'), t('ran.colAddr'), tc('word.ues')]}
       template="minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 2.5rem"
       rows={shown.map((p) => {
         const g = runningOf(p.id)
-        return { id: p.id ?? '', status: g?.status ?? 'stopped', cells: [p.name, g ? coreOfGnb(g) : coreOf(p), addrOf(p, g), g ? connected(g.id).length : '—'], action: toggle(p), checkable: g ? 'Stop its gNB first' : true }
+        return { id: p.id ?? '', status: g?.status ?? 'stopped', cells: [p.name, g ? coreOfGnb(g) : coreOf(p), addrOf(p, g), g ? connected(g.id).length : '—'], action: toggle(p), checkable: g ? t('ran.stopGnbFirst') : true }
       })}
       selectedId={current?.kind === 'profile' ? current.id : null}
       onSelect={pick}
@@ -217,23 +221,23 @@ export default function FreeRanPage() {
       head={(
         <ListToolbar
           onNew={() => setView({ kind: 'new' })}
-          bulk={<BulkCreate disabled={!profile} title={profile ? `Copy ${profile.name}; gNB ID (and the host IP on an external core) count up to the next free value` : 'Select a profile to copy'} onCreate={bulk} />}
+          bulk={<BulkCreate disabled={!profile} title={profile ? t('ran.bulkTitle', { name: profile.name }) : t('ran.selectToCopy')} onCreate={bulk} />}
           find={find}
           onFind={setFind}
-          findLabel="Find a gNB"
+          findLabel={t('ran.findLabel')}
           show={show}
           onShow={setShow}
           counts={{ all: profiles.length, running: lab.gnbs.length }}
           ticked={ticked.size}
-          deploySelected={<Button kind="primary" small busy={Boolean(deployingMany)} title="Each onto its profile's core" onClick={() => deployTicked('')}>{deployingMany ?? `Deploy selected (${ticked.size})`}</Button>}
+          deploySelected={<Button kind="primary" small busy={Boolean(deployingMany)} title={t('toolbar.eachOntoCore')} onClick={() => deployTicked('')}>{deployingMany ?? t('toolbar.deploySelected', { n: ticked.size })}</Button>}
           onDeleteSelected={removeTicked}
           deleting={deleting}
-          startAll={<Button kind="primary" small busy={Boolean(deployingMany)} disabled={profiles.every((p) => !p.id || runningOf(p.id))} title="Each onto its profile's core" onClick={() => deployMany(profiles.filter((p) => p.id && !runningOf(p.id)), '')}>Start all stopped</Button>}
+          startAll={<Button kind="primary" small busy={Boolean(deployingMany)} disabled={profiles.every((p) => !p.id || runningOf(p.id))} title={t('toolbar.eachOntoCore')} onClick={() => deployMany(profiles.filter((p) => p.id && !runningOf(p.id)), '')}>{t('toolbar.startAllStopped')}</Button>}
           onStopAll={stopAllGnbs}
-          stopAll={{ disabled: lab.gnbs.length === 0 || lab.ueUp, busy: stoppingAll, title: lab.ueUp ? 'Stop the UEs first (free-ue)' : undefined }}
+          stopAll={{ disabled: lab.gnbs.length === 0 || lab.ueUp, busy: stoppingAll, title: lab.ueUp ? t('ran.stopUesFirst') : undefined }}
         />
       )}
-      empty={profiles.length ? 'Nothing matches.' : 'No gNB profiles yet. Press + New: every profile is one gNB.'}
+      empty={profiles.length ? t('msg.nothingMatches') : t('ran.emptyList')}
     />
   )
 
@@ -242,13 +246,13 @@ export default function FreeRanPage() {
     if (!g) {
       const blocked = deployBlocked(p)
       return (
-        <Section title="Will deploy with">
+        <Section title={t('ran.willDeploy')}>
           <KV rows={[
-            { k: 'Core', v: coreOf(p) },
+            { k: t('ran.colCore'), v: coreOf(p) },
             { k: 'gNB ID', v: p.gnbId },
-            { k: p.core === 'external' ? 'Host IP (N2/N3)' : 'N2/N3 IP', v: p.core === 'external' ? addrOf(p) : 'assigned on deploy' },
-            ...(p.core === 'external' && p.hostInterface ? [{ k: 'Host interface', v: p.hostInterface }] : []),
-            { k: 'RAN IP', v: 'picked on deploy' },
+            { k: p.core === 'external' ? t('ran.hostIpN2N3') : 'N2/N3 IP', v: p.core === 'external' ? addrOf(p) : t('ran.assignedOnDeploy') },
+            ...(p.core === 'external' && p.hostInterface ? [{ k: t('gnbForm.hostInterface'), v: p.hostInterface }] : []),
+            { k: 'RAN IP', v: t('ran.pickedOnDeploy') },
             { k: 'PLMN', v: `${p.mcc}${p.mnc}` },
             { k: 'TAC', v: p.tac },
             { k: 'SD', v: p.sd || '—' },
@@ -263,22 +267,22 @@ export default function FreeRanPage() {
     const stopBlocked = lab.gnbStopBlocked(g.id)
     return (
       <>
-        <Section title="Running">
+        <Section title={tc('status.running')}>
           <KV rows={[
-            { k: 'Core', v: coreOfGnb(g) },
+            { k: t('ran.colCore'), v: coreOfGnb(g) },
             { k: 'gNB ID', v: d?.gnbId || '—' },
-            { k: g.core === 'external' ? 'Host IP (N2/N3)' : 'N2/N3 IP (assigned)', v: d?.n2Ip || d?.hostIp || '—' },
-            ...(g.core === 'external' && d?.hostInterface ? [{ k: 'Host interface', v: d.hostInterface }] : []),
-            { k: 'RAN IP (auto)', v: d?.ranIp || '—' },
+            { k: g.core === 'external' ? t('ran.hostIpN2N3') : t('ran.n2n3Assigned'), v: d?.n2Ip || d?.hostIp || '—' },
+            ...(g.core === 'external' && d?.hostInterface ? [{ k: t('gnbForm.hostInterface'), v: d.hostInterface }] : []),
+            { k: t('ran.ranIpAuto'), v: d?.ranIp || '—' },
             { k: 'SD', v: g.sd || '—' },
-            { k: 'NG Setup', v: ngSetup ? <><Dot status={ngSetup.level === 'error' ? 'unhealthy' : 'running'} /> {ngSetup.level === 'error' ? 'failed' : 'done'}</> : 'waiting' },
-            { k: 'Last deployed', v: g.lastDeployed },
+            { k: 'NG Setup', v: ngSetup ? <><Dot status={ngSetup.level === 'error' ? 'unhealthy' : 'running'} /> {ngSetup.level === 'error' ? t('ran.ngFailed') : t('ran.ngDone')}</> : t('ran.ngWaiting') },
+            { k: tc('word.lastDeployed'), v: g.lastDeployed },
           ]} />
           {stopBlocked && <Hint>{stopBlocked}</Hint>}
         </Section>
-        <Section title="Connected UEs" aside={<span>{ues.length}</span>}>
+        <Section title={t('ran.connectedUes')} aside={<span>{ues.length}</span>}>
           {ues.length === 0
-            ? <p className={ui.empty} style={{ padding: 0 }}>No UE is connected.</p>
+            ? <p className={ui.empty} style={{ padding: 0 }}>{t('ran.noUe')}</p>
             : (
               <ul className={ui.list}>
                 {ues.map((r) => {
@@ -296,7 +300,7 @@ export default function FreeRanPage() {
             )}
         </Section>
         {g.networkFunctions.length > 0 && (
-          <Section title="Containers">
+          <Section title={t('ran.containers')}>
             <ul className={ui.list}>{g.networkFunctions.map((s) => <li key={s.name}><Dot status={s.status} />{s.name}<span>{s.status}</span></li>)}</ul>
           </Section>
         )}
@@ -306,12 +310,12 @@ export default function FreeRanPage() {
 
   // ----- detail -----
   const notify = (ok: boolean, msg: string) => (ok ? addSuccess(msg) : addError(msg))
-  let detail = <p className={ui.empty}>Press + New to create the first gNB profile.</p>
+  let detail = <p className={ui.empty}>{t('ran.emptyDetail')}</p>
   if (current?.kind === 'new') {
     const from = current.from ? profiles.find((p) => p.id === current.from) : undefined
     detail = (
       <>
-        <DetailHeader icon="gnb" name="New gNB profile" sub={from ? `copy of ${from.name}` : 'from the lab defaults'} actions={<Button small onClick={() => setView(current.from ? { kind: 'profile', id: current.from } : null)}>Cancel</Button>} />
+        <DetailHeader icon="gnb" name={t('ran.newProfile')} sub={from ? t('msg.copyOf', { name: from.name }) : t('ran.fromLabDefaults')} actions={<Button small onClick={() => setView(current.from ? { kind: 'profile', id: current.from } : null)}>{tc('action.cancel')}</Button>} />
         <GnbProfilesPanel
           key={`new-${current.from ?? ''}`}
           profiles={gnbProfiles}
@@ -328,18 +332,18 @@ export default function FreeRanPage() {
         <DetailHeader
           icon="gnb"
           name={profile.name}
-          sub={`${running ? running.name : 'not deployed'} · ${running ? coreOfGnb(running) : coreOf(profile)}`}
+          sub={`${running ? running.name : t('ran.notDeployed')} · ${running ? coreOfGnb(running) : coreOf(profile)}`}
           status={running?.status ?? 'stopped'}
           actions={(
             <>
               {toggle(profile)}
-              <Button small disabled={!running} title={running ? undefined : 'Not running'} onClick={() => { if (running) navigate(logsHref(running.id)) }}>Logs</Button>
-              <Button small onClick={() => setView({ kind: 'new', from: profile.id })}>Duplicate</Button>
-              <Button kind="danger" small disabled={Boolean(running)} title={running ? 'Stop its gNB first' : undefined} onClick={() => remove(profile)}>Delete</Button>
+              <Button small disabled={!running} title={running ? undefined : t('ran.notRunning')} onClick={() => { if (running) navigate(logsHref(running.id)) }}>{tc('action.logs')}</Button>
+              <Button small onClick={() => setView({ kind: 'new', from: profile.id })}>{tc('action.duplicate')}</Button>
+              <Button kind="danger" small disabled={Boolean(running)} title={running ? t('ran.stopGnbFirst') : undefined} onClick={() => remove(profile)}>{tc('action.delete')}</Button>
             </>
           )}
           tab={shownTab}
-          tabs={[{ value: 'status', label: 'Status' }, { value: 'config', label: 'Config' }]}
+          tabs={[{ value: 'status', label: tc('word.status') }, { value: 'config', label: tc('word.config') }]}
           onTab={setTab}
         />
         {shownTab === 'config'
@@ -352,11 +356,11 @@ export default function FreeRanPage() {
   const externalAmfs = [...new Set(lab.externalGnbs.map((g) => g.deployment?.amfIp).filter(Boolean))]
 
   return (
-    <AppLayout crumbs={[{ label: 'gNBs' }]} fill>
+    <AppLayout crumbs={[{ label: tc('word.gnbs') }]} fill>
       <Workbench
-        title="gNBs"
-        status={<><span>profiles <b>{profiles.length}</b></span><span>running <b>{lab.gnbs.length}</b></span><span>lab core <b>{lab.nodes.core.status}</b></span>{lab.free5gcCores.length > 0 && <span>free5GC cores up <b>{lab.upCores.length}/{lab.free5gcCores.length}</b></span>}{externalAmfs.length > 0 && <span>external <b>{externalAmfs.join(', ')}</b></span>}<span>UEs connected <b>{lab.gnbs.reduce((n, g) => n + connected(g.id).length, 0)}</b></span></>}
-        body={<Split storageKey="frulab-split-gnb-6040" defaultRatio={0.6} left={list} right={detail} leftLabel="gNB list" rightLabel="gNB detail" />}
+        title={tc('word.gnbs')}
+        status={<><span>{tc('word.profiles')} <b>{profiles.length}</b></span><span>{t('ran.barRunning')} <b>{lab.gnbs.length}</b></span><span>{t('ran.barLabCore')} <b>{lab.nodes.core.status}</b></span>{lab.free5gcCores.length > 0 && <span>{t('ran.barCoresUp')} <b>{lab.upCores.length}/{lab.free5gcCores.length}</b></span>}{externalAmfs.length > 0 && <span>{t('ran.barExternal')} <b>{externalAmfs.join(', ')}</b></span>}<span>{t('ran.barUesConnected')} <b>{lab.gnbs.reduce((n, g) => n + connected(g.id).length, 0)}</b></span></>}
+        body={<Split storageKey="frulab-split-gnb-6040" defaultRatio={0.6} left={list} right={detail} leftLabel={t('ran.leftLabel')} rightLabel={t('ran.rightLabel')} />}
       />
     </AppLayout>
   )

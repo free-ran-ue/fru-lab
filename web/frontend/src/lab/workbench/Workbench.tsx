@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import styles from './workbench.module.css'
 
 export { logSourceFor } from './logSources'
@@ -18,6 +19,7 @@ interface Props {
 // Workbench lays out a lab view: the toolbar, then a topology with the
 // inspector on its right, or one full-width body.
 export default function Workbench({ title, status, actions, canvas, inspector, body }: Props) {
+  const { t } = useTranslation('overview')
   return (
     <div className={`${styles.wb} ${body ? styles.wbBody : ''}`}>
       <div className={styles.toolbar}>
@@ -30,7 +32,7 @@ export default function Workbench({ title, status, actions, canvas, inspector, b
         : (
           <>
             <div className={styles.canvas}>{canvas}</div>
-            <aside className={styles.inspector} aria-label="Inspector">{inspector}</aside>
+            <aside className={styles.inspector} aria-label={t('inspector')}>{inspector}</aside>
           </>
         )}
     </div>

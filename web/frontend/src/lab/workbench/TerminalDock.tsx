@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useStoredState } from '../useProfiles'
 import TerminalTab from './TerminalTab'
 import styles from './terminal-dock.module.css'
@@ -28,6 +29,8 @@ type Drop = { pane: number; side: 'left' | 'right' | 'center' } | null
 // columns, so splitting never drops a connection. A shell that ends
 // (exit) closes its own tab and pane.
 export default function TerminalDock({ sessions, active, onActive, onClose, onCloseAll, labelOf }: Props) {
+  const { t } = useTranslation('overview')
+  const { t: tc } = useTranslation()
   // which session each pane shows, left to right, and each pane's share
   const [panes, setPanes] = useState<string[]>([])
   const [shares, setShares] = useState<number[]>([])
@@ -128,8 +131,8 @@ export default function TerminalDock({ sessions, active, onActive, onClose, onCl
   const shown = panes[focus]
 
   return (
-    <section className={styles.dock} style={{ height }} aria-label="UE terminals">
-      <div className={styles.resize} onPointerDown={dragTop} role="separator" aria-orientation="horizontal" aria-label="Resize the terminals" />
+    <section className={styles.dock} style={{ height }} aria-label={t('terminal.aria')}>
+      <div className={styles.resize} onPointerDown={dragTop} role="separator" aria-orientation="horizontal" aria-label={t('terminal.resize')} />
       <div className={styles.bar} role="tablist">
         {sessions.map((id) => (
           <div
@@ -138,16 +141,16 @@ export default function TerminalDock({ sessions, active, onActive, onClose, onCl
             role="tab"
             aria-selected={id === shown}
             draggable
-            title="Drag onto a pane's left or right half to split"
+            title={t('terminal.dragTitle')}
             onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, id); e.dataTransfer.effectAllowed = 'move'; setDragging(true) }}
             onDragEnd={() => { setDrop(null); setDragging(false) }}
           >
             <button type="button" className={styles.tabName} onClick={() => onActive(id)}>{labelOf(id)}</button>
-            <button type="button" className={styles.close} onClick={() => onClose(id)} aria-label={`Close the terminal of ${labelOf(id)}`}>×</button>
+            <button type="button" className={styles.close} onClick={() => onClose(id)} aria-label={t('terminal.closeOf', { name: labelOf(id) })}>×</button>
           </div>
         ))}
-        <span className={styles.hint}>drag a tab onto a pane to split</span>
-        <button type="button" className={styles.closeAll} onClick={onCloseAll}>close all</button>
+        <span className={styles.hint}>{t('terminal.hint')}</span>
+        <button type="button" className={styles.closeAll} onClick={onCloseAll}>{tc('action.closeAll')}</button>
       </div>
       <div ref={body} className={styles.body} style={{ gridTemplateColumns: columns }}>
         {panes.map((id, i) => (
@@ -159,7 +162,7 @@ export default function TerminalDock({ sessions, active, onActive, onClose, onCl
               onClick={() => { setFocus(i); onActive(id) }}
             >
               <span>{labelOf(id)}</span>
-              {panes.length > 1 && <button type="button" className={styles.close} onClick={(e) => { e.stopPropagation(); closePane(i) }} aria-label="Close this pane">×</button>}
+              {panes.length > 1 && <button type="button" className={styles.close} onClick={(e) => { e.stopPropagation(); closePane(i) }} aria-label={t('terminal.closePane')}>×</button>}
             </div>
             {dragging && (
             <div

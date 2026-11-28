@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { openLogStream, sourceKey, type LogLine, type LogSource } from '../console/stream'
 import styles from './console.module.css'
 
@@ -24,6 +25,7 @@ const clock = (t: string) => {
 // LogsTab follows one source live: the last 500 lines, then every new one.
 // The filter narrows and highlights; Follow keeps the newest line in view.
 export default function LogsTab({ options, source, onSource }: { options: SourceOption[]; source: LogSource | null; onSource: (s: LogSource) => void }) {
+  const { t } = useTranslation('overview')
   const [lines, setLines] = useState<LogLine[]>([])
   const [state, setState] = useState<'open' | 'closed' | 'error' | 'idle'>('idle')
   const [problem, setProblem] = useState('')
@@ -71,21 +73,21 @@ export default function LogsTab({ options, source, onSource }: { options: Source
   return (
     <>
       <div className={styles.tools}>
-        <select className={styles.ctl} value={key} onChange={(e) => { const o = options.find((x) => sourceKey(x.source) === e.target.value); if (o) onSource(o.source) }} aria-label="Log source">
-          {!source && <option value="">pick a source</option>}
+        <select className={styles.ctl} value={key} onChange={(e) => { const o = options.find((x) => sourceKey(x.source) === e.target.value); if (o) onSource(o.source) }} aria-label={t('logs.sourceAria')}>
+          {!source && <option value="">{t('logs.pick')}</option>}
           {options.map((o) => <option key={sourceKey(o.source)} value={sourceKey(o.source)}>{o.label}</option>)}
         </select>
-        <input className={styles.ctl} placeholder="filter" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter lines" />
-        <label className={styles.check}><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />follow</label>
-        <button type="button" className={styles.ctlBtn} onClick={() => setPaused((p) => !p)}>{paused ? 'resume' : 'pause'}</button>
-        <button type="button" className={styles.ctlBtn} onClick={() => setLines([])}>clear</button>
+        <input className={styles.ctl} placeholder={t('logs.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t('logs.filterAria')} />
+        <label className={styles.check}><input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />{t('logs.follow')}</label>
+        <button type="button" className={styles.ctlBtn} onClick={() => setPaused((p) => !p)}>{paused ? t('logs.resume') : t('logs.pause')}</button>
+        <button type="button" className={styles.ctlBtn} onClick={() => setLines([])}>{t('logs.clear')}</button>
         <span className={`${styles.status} ${state === 'open' ? styles.ok : state === 'error' ? styles.bad : ''}`}>
-          {state === 'open' ? `● live · ${shown.length} lines` : state === 'error' ? problem || 'error' : state === 'closed' ? 'reconnecting…' : ''}
+          {state === 'open' ? t('logs.live', { n: shown.length }) : state === 'error' ? problem || t('logs.error') : state === 'closed' ? t('logs.reconnecting') : ''}
         </span>
       </div>
       <div className={styles.lines} ref={box} onWheel={() => { if (box.current && box.current.scrollTop + box.current.clientHeight < box.current.scrollHeight - 20) setFollow(false) }}>
-        {!source && <p className={styles.empty}>Select a node on the topology, or pick a source.</p>}
-        {source && shown.length === 0 && <p className={styles.empty}>{state === 'open' ? 'No output yet.' : 'Connecting…'}</p>}
+        {!source && <p className={styles.empty}>{t('logs.empty')}</p>}
+        {source && shown.length === 0 && <p className={styles.empty}>{state === 'open' ? t('logs.noOutput') : t('logs.connecting')}</p>}
         {shown.map((l, i) => (
           <div key={i} className={styles.line}>
             <span className={styles.ts}>{clock(l.t)}</span>

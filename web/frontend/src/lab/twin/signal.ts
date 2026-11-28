@@ -8,6 +8,8 @@
 // clamped to SS-RSRP's reporting range. A UE is never detached for a weak
 // signal; the backend hands it over (A2, then A3 / A5) when handover is on.
 
+import i18n from '../../i18n'
+
 export interface GnbRadio {
   ssbPower: number // dBm per resource element
   frequency: number // MHz
@@ -39,13 +41,11 @@ export function distanceFor(rsrp: number, r: GnbRadio): number {
 
 export const formatRsrp = (v: number) => `${v.toFixed(1)} dBm`
 
-// how good an RSRP is, the way field engineers talk about it
+// how good an RSRP is, the way field engineers talk about it (in the
+// current language)
 export function rsrpQuality(v: number): string {
-  if (v >= -80) return 'excellent'
-  if (v >= -90) return 'good'
-  if (v >= -100) return 'fair'
-  if (v >= Q_RXLEVMIN) return 'poor'
-  return 'no coverage'
+  const q = v >= -80 ? 'excellent' : v >= -90 ? 'good' : v >= -100 ? 'fair' : v >= Q_RXLEVMIN ? 'poor' : 'none'
+  return i18n.t(`quality.${q}`, { ns: 'twin' })
 }
 
 // 1 at RSRP_STRONG or better, 0 at q-RxLevMin or worse: how strongly the

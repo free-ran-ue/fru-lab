@@ -1,4 +1,5 @@
 import type { CoreNetwork, GnbDeployment } from '../api'
+import i18n from '../i18n'
 import { useFree5gcStatus } from './useFree5gcStatus'
 import { useCoreDeploys } from './useCoreDeploys'
 import { LAB_CORE, useCoreNetworks } from './useCoreNetworks'
@@ -81,10 +82,10 @@ function computeUeNode(rows: UeRow[]): DeploymentNode {
   return {
     id: 'ue',
     label: 'UE',
-    sublabel: total === 0 ? 'No UE profiles yet' : `${runningCount} / ${total} UE instance${total === 1 ? '' : 's'} running`,
+    sublabel: total === 0 ? i18n.t('lab.noUeProfiles', { ns: 'ranue' }) : i18n.t('lab.ueSub', { ns: 'ranue', running: runningCount, count: total }),
     status,
     statusLabel: `${runningCount} / ${total}`,
-    template: 'basic (built-in template)',
+    template: i18n.t('lab.builtInTemplate', { ns: 'ranue' }),
     lastDeployed: mostRecentDeploy ?? '—',
   }
 }
@@ -141,10 +142,10 @@ function useLabState() {
   const gnbNode: DeploymentNode = {
     id: 'gnb',
     label: 'gNB',
-    sublabel: gnbs.length ? `${gnbs.length} gNB${gnbs.length === 1 ? '' : 's'} running` : 'free-ran-ue · gNB simulator',
+    sublabel: gnbs.length ? i18n.t('lab.gnbSub', { ns: 'ranue', count: gnbs.length }) : i18n.t('lab.gnbSim', { ns: 'ranue' }),
     status: worst(gnbs.map((g) => g.status)),
     statusLabel: gnbs.length ? String(gnbs.length) : undefined,
-    template: 'gNB profiles',
+    template: i18n.t('lab.gnbTemplate', { ns: 'ranue' }),
     lastDeployed: gnbs[0]?.lastDeployed ?? '—',
   }
   const ueNode = computeUeNode(ue.rows)
@@ -182,7 +183,7 @@ function useLabState() {
       lastDeployed: d.lastDeployed,
       pending: Boolean(corePending[id]),
       gnbs: on,
-      stopBlocked: on.length ? `Stop the ${on.length} gNB${on.length === 1 ? '' : 's'} on ${n.name} (free-ran) before stopping it` : undefined,
+      stopBlocked: on.length ? i18n.t('lab.coreStop', { ns: 'ranue', count: on.length, name: n.name }) : undefined,
       deploy: (t: Free5gcTemplate) => deployCore(id, t),
       stop: () => stopCore(id),
     }
@@ -206,17 +207,17 @@ function useLabState() {
   // instead of only failing after a click
   const blocked = {
     coreStop: labGnbs.length
-      ? `Stop the ${labGnbs.length} gNB${labGnbs.length === 1 ? '' : 's'} on the lab core (free-ran) before stopping the core network`
+      ? i18n.t('lab.labCoreStop', { ns: 'ranue', count: labGnbs.length })
       : undefined,
     // for a gNB on the lab core; one on an external core needs nothing
-    gnbDeploy: coreRunning ? undefined : 'Deploy the core network first, or pick a gNB profile on an external core',
-    ueDeploy: gnbUp ? undefined : 'Deploy a gNB on the free-ran page before deploying a UE instance',
+    gnbDeploy: coreRunning ? undefined : i18n.t('lab.gnbDeploy', { ns: 'ranue' }),
+    ueDeploy: gnbUp ? undefined : i18n.t('lab.ueDeploy', { ns: 'ranue' }),
   }
   // why stopping gNB `id` is not possible now: while a UE recorded on it runs
   const gnbStopBlocked = (id: string): string | undefined => {
     const on = upUes.filter((r) => r.gnb === id)
     if (on.length === 0) return undefined
-    return `Stop the ${on.length} UE${on.length === 1 ? '' : 's'} on this gNB first (free-ue)`
+    return i18n.t('lab.gnbStop', { ns: 'ranue', count: on.length })
   }
 
   return {

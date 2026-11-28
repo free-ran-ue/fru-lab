@@ -104,6 +104,14 @@ React 19 + Vite + CSS Modules. One shared state: `lab/useLab.ts` via `LabContext
   - Radio model (`lab/twin/signal.ts`, the same formula as `model.GnbRadio`): RSRP in dBm, coverage painted from −70 dBm down to q-RxLevMin. The gNB profile form edits SSB power, frequency and n, with sample RSRPs.
   - The Layers panel holds the Handover switch and measurement settings (`HandoverPanel.tsx`). `RadioContext.tsx` polls `/api/radio`; the UE card shows instant and L3 RSRP, state, target and the TTT running; a UE's target is drawn as a dashed line, solid while handing over.
 - **Terminals:** `workbench/TerminalDock.tsx` on the Overview, with split panes by dragging tabs. A shell that exits closes its pane.
+- **i18n** (English + Traditional Chinese, `src/i18n/`): i18next + react-i18next. Never put user-visible text straight in code.
+  - One namespace per area: `common` (shared actions, states, words — reuse these), `layout`, `overview`, `twin`, `core`, `subscribers`, `ranue`, `tools`. Dictionaries are `locales/en/<ns>.ts` and `locales/zh-TW/<ns>.ts`; the Chinese one is typed `Dict<typeof en>`, so a missing or extra key fails `tsc`, and `t()` keys are type-checked.
+  - In components `useTranslation('<ns>')` (`useTranslation()` for common); outside React `i18n.t(key, { ns })` at call time, never at module load (module-level label lists hold keys).
+  - Translate visible text, titles, aria-labels, placeholders, toasts and confirm texts. Keep protocol names and identifiers (gNB, AMF, N2, IMSI, RSRP, A3, PDU session…), data values, log lines and backend messages as they are.
+  - Lab events store a message key + params and are translated when shown (`eventText`), so they follow a language switch.
+  - Chinese: Taiwan Traditional, half-width space between Chinese and Latin/digits; "profile" stays English.
+  - The language switch is in the sidebar footer and on the login page (saved as `frulab-lang`; default from the browser language).
+  - The Guide's prose is per language in `page/guide/content/{en,zh-TW}.tsx`; Chinese button names there must match the zh-TW dictionaries.
 - **Style:** an "engineering workbench" look.
   - No gradients, bouncy motion, big radii, glow or emoji.
   - Colours only from the tokens in `src/index.css`. This must print nothing: `grep -rnE '#[0-9a-fA-F]{3,8}\b' src --include=*.css --include=*.tsx | grep -v 'src/index.css\|src/api/\|webconsoleApi'`

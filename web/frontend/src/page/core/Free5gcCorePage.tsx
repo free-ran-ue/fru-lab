@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import type { CoreNetwork } from '../../api'
 import LabCoreTabs from '../../lab/core/LabCoreTabs'
@@ -25,6 +26,8 @@ const SHORT: Record<Free5gcTemplate, string> = { basic: 'Basic', ulcl: 'ULCL' }
 // Subscribers as the second tab. Its node is core:<id>, its NFs
 // corenf:<id>:<NF> (their logs stream as core-<id>).
 export default function Free5gcCorePage({ core }: { core: CoreNetwork }) {
+  const { t } = useTranslation('core')
+  const { t: tc } = useTranslation()
   const navigate = useNavigate()
   const lab = useLab()
   const { addError, addSuccess } = useNotifications()
@@ -45,7 +48,7 @@ export default function Free5gcCorePage({ core }: { core: CoreNetwork }) {
   const graph = buildCoreGraph({
     id: nodeId,
     name: core.name,
-    sub: `${templateLabel(template)}${stopped ? ' · stopped' : ''}`,
+    sub: `${templateLabel(template)}${stopped ? ` · ${t('stopped')}` : ''}`,
     status,
     n2Ip: core.n2Ip ?? '',
     n2Interface: core.n2Interface,
@@ -60,51 +63,51 @@ export default function Free5gcCorePage({ core }: { core: CoreNetwork }) {
     try {
       if (stopped) {
         await c.deploy(picked)
-        addSuccess(`${core.name} ${SHORT[picked]} is starting`)
+        addSuccess(t('starting', { name: core.name, template: SHORT[picked] }))
       } else {
         await c.stop()
-        addSuccess(`${core.name} stopped`)
+        addSuccess(t('stoppedToast', { name: core.name }))
       }
     } catch (error) {
-      addError(extractErrorMessage(error, 'Core network action failed'))
+      addError(extractErrorMessage(error, t('actionFailed')))
     }
   }
 
   const primary = (
     <Button kind={stopped ? 'primary' : 'danger'} busy={c?.pending} disabled={!c || Boolean(blocked)} title={blocked} onClick={toggleCore}>
-      {stopped ? `Deploy ${SHORT[picked]}` : 'Stop core'}
+      {stopped ? t('free5gc.deployTemplate', { template: SHORT[picked] }) : t('free5gc.stopCore')}
     </Button>
   )
 
   const coreInspector = (
     <>
-      <InspectorHead icon="core" name={core.name} sub={`free5GC on this host${core.slot ? ` · slot ${core.slot}` : ''}`} status={status} />
-      <Section title="Deployment">
+      <InspectorHead icon="core" name={core.name} sub={core.slot ? `${t('onThisHost')} · ${t('slot', { slot: core.slot })}` : t('onThisHost')} status={status} />
+      <Section title={t('free5gc.deployment')}>
         {stopped && (
           <div style={{ marginBottom: '0.625rem' }}>
             <Segmented value={picked} options={FREE5GC_TEMPLATE_OPTIONS.map((o) => ({ value: o.value, label: SHORT[o.value] }))} onChange={setPicked} disabled={c?.pending} />
           </div>
         )}
         <KV rows={[
-          { k: 'Template', v: `${templateLabel(template)}${stopped ? ' (preview)' : ''}` },
-          { k: 'NFs healthy', v: nfs.length ? `${healthy} / ${nfs.length}` : '—' },
-          { k: 'Last deployed', v: c?.lastDeployed ?? '—' },
-          { k: 'Subscribers', v: <a href={`${base}/subscribers`} onClick={(e) => { e.preventDefault(); navigate(`${base}/subscribers`) }}>open</a> },
+          { k: tc('word.template'), v: stopped ? t('free5gc.preview', { template: templateLabel(template) }) : templateLabel(template) },
+          { k: t('free5gc.nfsHealthy'), v: nfs.length ? `${healthy} / ${nfs.length}` : '—' },
+          { k: tc('word.lastDeployed'), v: c?.lastDeployed ?? '—' },
+          { k: tc('word.subscribers'), v: <a href={`${base}/subscribers`} onClick={(e) => { e.preventDefault(); navigate(`${base}/subscribers`) }}>{tc('action.open')}</a> },
         ]} />
         {blocked && <Hint>{blocked}</Hint>}
-        <Actions>{primary}{!stopped && <Button small onClick={() => navigate(logsHref(nodeId))}>Logs (all NFs)</Button>}</Actions>
+        <Actions>{primary}{!stopped && <Button small onClick={() => navigate(logsHref(nodeId))}>{t('free5gc.logsAll')}</Button>}</Actions>
       </Section>
-      <Section title="Addresses">
+      <Section title={t('addresses')}>
         <KV rows={[
           { k: 'N2 (AMF)', v: [core.n2Ip, core.n2Interface].filter(Boolean).join(' · ') || '—' },
           { k: 'N3 (UPF)', v: [core.n3Ip, core.n3Interface].filter(Boolean).join(' · ') || '—' },
-          { k: 'Webconsole port', v: core.webconsolePort ?? '—' },
+          { k: t('webconsolePort'), v: core.webconsolePort ?? '—' },
           { k: 'DN', v: core.dns.map((d) => d.name).join(', ') },
         ]} />
-        <Actions><Button small onClick={() => navigate(`/core-network?core=${id}`)}>Edit</Button></Actions>
+        <Actions><Button small onClick={() => navigate(`/core-network?core=${id}`)}>{tc('action.edit')}</Button></Actions>
       </Section>
       {nfs.length > 0 && (
-        <Section title="Network functions" aside={<span>{healthy}/{nfs.length}</span>}>
+        <Section title={t('networkFunctions')} aside={<span>{healthy}/{nfs.length}</span>}>
           <ul className={ui.list}>
             {nfs.map((nf) => (
               <li key={nf.name}>
@@ -114,9 +117,9 @@ export default function Free5gcCorePage({ core }: { core: CoreNetwork }) {
           </ul>
         </Section>
       )}
-      <Section title="gNBs attached" aside={<span>{gnbs.length}</span>}>
+      <Section title={t('gnbsAttached')} aside={<span>{gnbs.length}</span>}>
         {gnbs.length === 0
-          ? <p className={ui.empty} style={{ padding: 0 }}>None. Deploy a gNB onto {core.name} on free-ran.</p>
+          ? <p className={ui.empty} style={{ padding: 0 }}>{t('free5gc.noGnbs', { name: core.name })}</p>
           : <ul className={ui.list}>{gnbs.map((g) => <li key={g.id}><button type="button" onClick={() => setSelected(g.id)}><Dot status={g.status} />{g.profileName}<span style={{ marginLeft: 'auto' }}>{g.deployment?.n2Ip ?? ''}</span></button></li>)}</ul>}
       </Section>
     </>
@@ -125,16 +128,16 @@ export default function Free5gcCorePage({ core }: { core: CoreNetwork }) {
   // the core, its N2 / N3 endpoints and its DN all show the core's panel
   const inspector = !selected || selected === nodeId || selected.startsWith(`${nodeId}:`)
     ? coreInspector
-    : <NodeInspector id={selected} onLogs={() => navigate(logsHref(selected))} extra={<Section><Button small onClick={() => setSelected(null)}>Back to {core.name}</Button></Section>} />
+    : <NodeInspector id={selected} onLogs={() => navigate(logsHref(selected))} extra={<Section><Button small onClick={() => setSelected(null)}>{t('free5gc.backTo', { name: core.name })}</Button></Section>} />
 
   return (
-    <AppLayout crumbs={[{ label: 'Networks', to: '/core-network' }, { label: core.name }]} fill>
+    <AppLayout crumbs={[{ label: t('networks'), to: '/core-network' }, { label: core.name }]} fill>
       <Workbench
         title={core.name}
         status={<><LabCoreTabs base={base} label={core.name} /><span>{core.name} <b>{status}</b></span>{nfs.length > 0 && <span>NFs <b>{healthy}/{nfs.length}</b></span>}<span>gNBs <b>{gnbs.length}</b></span></>}
         canvas={(
           <LabCanvas
-            label={`The free5GC core network ${core.name} as one node: N2 and N3 from its gNBs, N6 to its data network.`}
+            label={t('free5gc.coreCanvas', { name: core.name })}
             {...graph}
             selectedId={selected}
             onSelect={setSelected}

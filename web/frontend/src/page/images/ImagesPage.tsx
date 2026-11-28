@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
+import i18n from '../../i18n'
 import AppLayout from '../../components/layout/AppLayout'
 import Modal from '../../components/modal/modal'
 import { useNotifications } from '../../hooks/useNotifications'
@@ -7,10 +9,6 @@ import type { ImageInfo } from '../../api'
 import styles from './images-page.module.css'
 import { compareValues, nextSort, SortTh, type SortState } from '../../lab/sort'
 
-const GROUP_LABELS: Record<string, string> = {
-  free5gc: 'free5GC core',
-  'free-ran-ue': 'free-ran-ue',
-}
 
 // formatStamp shows a date as "YYYY-MM-DD HH:MM:SS" in local time.
 function formatStamp(iso: string): string {
@@ -20,8 +18,9 @@ function formatStamp(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
+// a group's heading in the current language (free-ran-ue is its own name)
 function groupLabel(group: string): string {
-  return GROUP_LABELS[group] ?? group
+  return group === 'free5gc' ? i18n.t('images.group.free5gc', { ns: 'tools' }) : group
 }
 
 function formatSize(bytes?: number): string {
@@ -42,6 +41,8 @@ function formatSize(bytes?: number): string {
 type PendingAction = 'pull' | 'clear'
 
 export default function ImagesPage() {
+  const { t } = useTranslation('tools')
+  const { t: tc } = useTranslation()
   const { addError, addSuccess } = useNotifications()
   const [images, setImages] = useState<ImageInfo[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -58,11 +59,11 @@ export default function ImagesPage() {
       const response = await api.imageList()
       setImages(response.data.images ?? [])
     } catch (error) {
-      addError(extractErrorMessage(error, 'Failed to load images'))
+      addError(extractErrorMessage(error, t('images.toast.loadFailed')))
     } finally {
       setIsLoading(false)
     }
-  }, [addError])
+  }, [addError, t])
 
   useEffect(() => {
     refresh()
@@ -72,10 +73,10 @@ export default function ImagesPage() {
     setPending((current) => ({ ...current, [image.key]: 'pull' }))
     try {
       await api.imagePull(image.key)
-      addSuccess(`Pulled ${image.name}`)
+      addSuccess(t('images.toast.pulledOne', { name: image.name }))
       await refresh()
     } catch (error) {
-      addError(extractErrorMessage(error, `Failed to pull ${image.name}`))
+      addError(extractErrorMessage(error, t('images.toast.pullFailed', { name: image.name })))
     } finally {
       setPending((current) => {
         const next = { ...current }
@@ -100,7 +101,7 @@ export default function ImagesPage() {
       try {
         await api.imagePull(image.key)
       } catch (error) {
-        failed.push(`${image.name}: ${extractErrorMessage(error, 'pull failed')}`)
+        failed.push(`${image.name}: ${extractErrorMessage(error, t('images.toast.pullFailedShort'))}`)
       }
       setPending((current) => {
         const next = { ...current }
@@ -108,8 +109,8 @@ export default function ImagesPage() {
         return next
       })
     }
-    if (failed.length < missing.length) addSuccess(`Pulled ${missing.length - failed.length} of ${missing.length} missing image${missing.length === 1 ? '' : 's'}`)
-    if (failed.length > 0) addError(`Failed to pull ${failed.length}, e.g. ${failed[0]}`)
+    if (failed.length < missing.length) addSuccess(t('images.toast.pulledMissing', { ok: missing.length - failed.length, count: missing.length }))
+    if (failed.length > 0) addError(t('images.toast.pullMissingFailed', { failed: failed.length, first: failed[0] }))
     await refresh()
   }
 
@@ -121,10 +122,10 @@ export default function ImagesPage() {
     setPending((current) => ({ ...current, [image.key]: 'clear' }))
     try {
       await api.imageRemove(image.key)
-      addSuccess(`Cleared ${image.name}`)
+      addSuccess(t('images.toast.cleared', { name: image.name }))
       await refresh()
     } catch (error) {
-      addError(extractErrorMessage(error, `Failed to clear ${image.name}`))
+      addError(extractErrorMessage(error, t('images.toast.clearFailed', { name: image.name })))
     } finally {
       setPending((current) => {
         const next = { ...current }
@@ -149,9 +150,9 @@ export default function ImagesPage() {
       const results = await Promise.allSettled(presentImages.map((image) => api.imageRemove(image.key)))
       const failedCount = results.filter((result) => result.status === 'rejected').length
       if (failedCount > 0) {
-        addError(`Failed to clear ${failedCount} of ${presentImages.length} image(s)`)
+        addError(t('images.toast.clearAllFailed', { failed: failedCount, total: presentImages.length }))
       } else {
-        addSuccess('Cleared all images')
+        addSuccess(t('images.toast.clearedAll'))
       }
     } finally {
       await refresh()
@@ -171,14 +172,14 @@ export default function ImagesPage() {
 
   return (
     <AppLayout
-      crumbs={[{ label: 'Images' }]}
+      crumbs={[{ label: t('images.title') }]}
      
     >
       <section className={styles.header}>
-        <h1 className={styles.title}>Images</h1>
+        <h1 className={styles.title}>{t('images.title')}</h1>
         <span className={styles.subtitle}>
-          Docker images this app deploys, pinned to each template&apos;s tag. Clear one to force a fresh pull on the next deploy.
-          {!isLoading && <> · <span className="num">{presentCount} of {images.length}</span> on this host · <span className="num">{formatSize(totalSize)}</span></>}
+          {t('images.subtitle')}
+          {!isLoading && <> · <Trans t={t} i18nKey="images.onHost" values={{ present: presentCount, total: images.length }} components={{ n: <span className="num" /> }} /> · <span className="num">{formatSize(totalSize)}</span></>}
         </span>
         <div className={styles.headerActions}>
           <button
@@ -187,10 +188,10 @@ export default function ImagesPage() {
             onClick={() => setConfirmClearAll(true)}
             disabled={presentCount === 0 || isAnyPending}
           >
-            Clear all
+            {t('images.clearAll')}
           </button>
           <button type="button" className={styles.btn} onClick={refresh} disabled={isLoading}>
-            {isLoading ? 'Refreshing…' : 'Refresh'}
+            {isLoading ? t('images.refreshing') : tc('action.refresh')}
           </button>
           <button
             type="button"
@@ -198,13 +199,13 @@ export default function ImagesPage() {
             onClick={pullMissing}
             disabled={missingCount === 0 || isAnyPending}
           >
-            Pull missing ({missingCount})
+            {t('images.pullMissing', { count: missingCount })}
           </button>
         </div>
       </section>
 
       {isLoading ? (
-        <section className={styles.panel}><p className={styles.emptyState}>Loading images…</p></section>
+        <section className={styles.panel}><p className={styles.emptyState}>{t('images.loading')}</p></section>
       ) : (
         groups.map((group) => {
           const inGroup = images.filter((image) => image.group === group)
@@ -214,18 +215,18 @@ export default function ImagesPage() {
               <div className={styles.ph}>
                 <h2>{groupLabel(group)}</h2>
                 <span className={`num ${styles.aux}`}>
-                  {groupImages.filter((image) => image.present).length} of {groupImages.length} pulled
+                  {t('images.groupPulled', { pulled: groupImages.filter((image) => image.present).length, total: groupImages.length })}
                 </span>
               </div>
               <div className={styles.tableWrap}>
                 <table className={styles.tbl}>
                   <thead>
                     <tr>
-                      <SortTh k="name" sort={sort} onSort={onSort}>Image</SortTh>
-                      <SortTh k="status" sort={sort} onSort={onSort}>Status</SortTh>
-                      <SortTh k="size" sort={sort} onSort={onSort} className={styles.r}>Size</SortTh>
-                      <SortTh k="created" sort={sort} onSort={onSort}>Created</SortTh>
-                      <th className={styles.right}>Actions</th>
+                      <SortTh k="name" sort={sort} onSort={onSort}>{t('images.col.image')}</SortTh>
+                      <SortTh k="status" sort={sort} onSort={onSort}>{tc('word.status')}</SortTh>
+                      <SortTh k="size" sort={sort} onSort={onSort} className={styles.r}>{t('images.col.size')}</SortTh>
+                      <SortTh k="created" sort={sort} onSort={onSort}>{t('images.col.created')}</SortTh>
+                      <th className={styles.right}>{t('images.col.actions')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -242,7 +243,7 @@ export default function ImagesPage() {
                           <td>
                             <span className={`${styles.tag} ${image.present ? styles.tagOk : styles.tagIdle}`}>
                               <i aria-hidden="true" />
-                              {image.present ? 'Pulled' : 'Not pulled'}
+                              {image.present ? t('images.pulled') : t('images.notPulled')}
                             </span>
                           </td>
                           <td className={styles.r}>{image.present ? formatSize(image.size) : '—'}</td>
@@ -257,7 +258,7 @@ export default function ImagesPage() {
                                 onClick={() => handlePull(image)}
                                 disabled={Boolean(action)}
                               >
-                                {action === 'pull' ? 'Pulling…' : image.present ? 'Update' : 'Pull'}
+                                {action === 'pull' ? t('images.pulling') : image.present ? t('images.update') : t('images.pull')}
                               </button>
                               <button
                                 type="button"
@@ -265,7 +266,7 @@ export default function ImagesPage() {
                                 onClick={() => setConfirmClearTarget(image)}
                                 disabled={!image.present || Boolean(action)}
                               >
-                                {action === 'clear' ? 'Clearing…' : 'Clear'}
+                                {action === 'clear' ? t('images.clearing') : tc('action.clear')}
                               </button>
                             </span>
                           </td>
@@ -283,19 +284,19 @@ export default function ImagesPage() {
       <Modal
         isOpen={confirmClearTarget !== null}
         onClose={() => setConfirmClearTarget(null)}
-        title="Clear image"
+        title={t('images.clearTitle')}
         onSubmit={handleConfirmClear}
       >
-        <p>Clear <strong>{confirmClearTarget?.name}</strong> ({confirmClearTarget?.image}) from the local image cache? The next deploy will pull it fresh.</p>
+        <p><Trans t={t} i18nKey="images.clearText" values={{ name: confirmClearTarget?.name, image: confirmClearTarget?.image }} components={{ b: <strong /> }} /></p>
       </Modal>
 
       <Modal
         isOpen={confirmClearAll}
         onClose={() => setConfirmClearAll(false)}
-        title="Clear all images"
+        title={t('images.clearAllTitle')}
         onSubmit={handleConfirmClearAll}
       >
-        <p>Clear all {presentCount} pulled image{presentCount === 1 ? '' : 's'} from the local cache? The next deploy will pull each one fresh.</p>
+        <p>{t('images.clearAllText', { count: presentCount })}</p>
       </Modal>
     </AppLayout>
   )

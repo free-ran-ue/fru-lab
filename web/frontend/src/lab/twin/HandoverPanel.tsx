@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   HandoverConfigEventEnum,
   HandoverConfigFilterCoefficientEnum,
@@ -26,6 +27,7 @@ const same = (a: HandoverConfig, b: HandoverConfig) => JSON.stringify(a) === JSO
 // measuring and picks a target; A3 or A5 held for the time-to-trigger
 // hands the UE over. Only between gNBs of the same core.
 export default function HandoverPanel({ config }: { config?: HandoverConfig }) {
+  const { t } = useTranslation('twin')
   const { setConfig } = useRadio()
   const { addError, addSuccess } = useNotifications()
   const [busy, setBusy] = useState(false)
@@ -39,10 +41,10 @@ export default function HandoverPanel({ config }: { config?: HandoverConfig }) {
     const timer = window.setTimeout(() => {
       setConfig({ ...draft, enabled: config.enabled })
         .then(() => setDraft(null))
-        .catch((err) => addError(extractErrorMessage(err, 'Failed to save the handover settings')))
+        .catch((err) => addError(extractErrorMessage(err, t('handover.saveFailed'))))
     }, SAVE_MS)
     return () => window.clearTimeout(timer)
-  }, [config, draft, setConfig, addError])
+  }, [config, draft, setConfig, addError, t])
 
   if (!config) return null
   const d = draft ?? config
@@ -53,9 +55,9 @@ export default function HandoverPanel({ config }: { config?: HandoverConfig }) {
     setBusy(true)
     try {
       await setConfig({ ...config, enabled: !config.enabled })
-      addSuccess(config.enabled ? 'Handover off' : 'Handover on: UEs are handed over as they move between gNBs of one core')
+      addSuccess(config.enabled ? t('handover.toastOff') : t('handover.toastOn'))
     } catch (err) {
-      addError(extractErrorMessage(err, 'Failed to switch handover'))
+      addError(extractErrorMessage(err, t('handover.switchFailed')))
     } finally {
       setBusy(false)
     }
@@ -78,42 +80,42 @@ export default function HandoverPanel({ config }: { config?: HandoverConfig }) {
 
   return (
     <div className={styles.handover}>
-      <p className={styles.layersTitle}>Handover</p>
-      <label className={styles.layerShow} title="fru-lab hands UEs over between gNBs of the same core as they move on the map">
+      <p className={styles.layersTitle}>{t('handover.title')}</p>
+      <label className={styles.layerShow} title={t('handover.switchTitle')}>
         <input type="checkbox" checked={config.enabled} disabled={busy} onChange={toggle} />
-        <span>{config.enabled ? 'on' : 'off'}</span>
+        <span>{config.enabled ? t('handover.on') : t('handover.off')}</span>
         <b>{config.event} · TTT {config.timeToTrigger} ms</b>
       </label>
       <button type="button" className={styles.lock} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? 'hide settings' : 'measurement settings'}
+        {open ? t('handover.hideSettings') : t('handover.settings')}
       </button>
       {open && (
         <div className={styles.settings}>
-          {dbm('A2 threshold', 'a2Threshold', 'A2: the serving cell worse than this starts measuring the neighbours and picks a target')}
-          <label className={styles.threshold} title="The event that triggers the handover once measuring">
-            <span>trigger event</span>
+          {dbm(t('handover.a2'), 'a2Threshold', t('handover.a2Title'))}
+          <label className={styles.threshold} title={t('handover.eventTitle')}>
+            <span>{t('handover.event')}</span>
             <select value={d.event} onChange={(e) => edit({ event: e.target.value as HandoverConfig['event'] })}>
-              <option value={HandoverConfigEventEnum.A3}>A3 · neighbour offset better</option>
-              <option value={HandoverConfigEventEnum.A5}>A5 · serving &lt; T1, neighbour &gt; T2</option>
+              <option value={HandoverConfigEventEnum.A3}>{t('handover.eventA3')}</option>
+              <option value={HandoverConfigEventEnum.A5}>{t('handover.eventA5')}</option>
             </select>
           </label>
           {d.event === HandoverConfigEventEnum.A3
-            ? db('A3 offset', 'a3Offset', -15, 'A3 enters when the neighbour, less the hysteresis, is better than the serving cell plus this offset')
+            ? db(t('handover.a3'), 'a3Offset', -15, t('handover.a3Title'))
             : (
               <>
-                {dbm('A5 threshold1', 'a5Threshold1', 'A5: the serving cell, plus the hysteresis, worse than this')}
-                {dbm('A5 threshold2', 'a5Threshold2', 'A5: and the neighbour, less the hysteresis, better than this')}
+                {dbm(t('handover.a5t1'), 'a5Threshold1', t('handover.a5t1Title'))}
+                {dbm(t('handover.a5t2'), 'a5Threshold2', t('handover.a5t2Title'))}
               </>
             )}
-          {db('hysteresis', 'hysteresis', 0, 'Added to every event\'s entering and leaving conditions, so a UE at the border does not flap')}
-          <label className={styles.threshold} title="How long the event's entering condition must hold before the handover is triggered">
-            <span>time-to-trigger</span>
+          {db(t('handover.hysteresis'), 'hysteresis', 0, t('handover.hysteresisTitle'))}
+          <label className={styles.threshold} title={t('handover.tttTitle')}>
+            <span>{t('handover.ttt')}</span>
             <select value={d.timeToTrigger} onChange={(e) => edit({ timeToTrigger: Number(e.target.value) as HandoverConfig['timeToTrigger'] })}>
               {TTT.map((v) => <option key={v} value={v}>{v} ms</option>)}
             </select>
           </label>
-          <label className={styles.threshold} title="Layer-3 filter on every RSRP: F = (1 − a)·F + a·M, a = 1/2^(k/4), one step per 200 ms; 0 is no filtering">
-            <span>L3 filter k</span>
+          <label className={styles.threshold} title={t('handover.filterTitle')}>
+            <span>{t('handover.filter')}</span>
             <select value={d.filterCoefficient} onChange={(e) => edit({ filterCoefficient: Number(e.target.value) as HandoverConfig['filterCoefficient'] })}>
               {FILTER_K.map((v) => <option key={v} value={v}>{v}</option>)}
             </select>

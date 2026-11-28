@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { UeProfile } from '../../api'
 import { extractErrorMessage } from '../../apiClient'
 import { Button } from '../LabUi'
@@ -27,9 +28,11 @@ interface Props {
 // profiles under each field. Deploying and deleting live in the detail
 // header, not here.
 export default function UeProfilesPanel({ lab, selectedId, onSelect, onNotify, copyOf }: Props) {
+  const { t } = useTranslation('ranue')
+  const { t: tc } = useTranslation()
   const { ueProfiles, ue } = lab
   const saved = ueProfiles.profiles.find((p) => p.id === selectedId)
-  const initial = (): UeProfile => saved ?? (copyOf ? { ...copyOf, id: undefined, updatedAt: undefined, name: `${copyOf.name} copy` } : NEW_UE_PROFILE)
+  const initial = (): UeProfile => saved ?? (copyOf ? { ...copyOf, id: undefined, updatedAt: undefined, name: `${copyOf.name} copy` } : { ...NEW_UE_PROFILE, name: t('ue.newProfile') })
   const [base, setBase] = useState<UeProfile>(initial)
   const [draft, setDraft] = useState<UeProfile>(base)
   const [saving, setSaving] = useState(false)
@@ -61,9 +64,9 @@ export default function UeProfilesPanel({ lab, selectedId, onSelect, onNotify, c
       onSelect(p.id ?? null)
       setBase(p)
       setDraft(p)
-      onNotify(true, `Saved UE profile ${p.name}`)
+      onNotify(true, t('ueForm.saved', { name: p.name }))
     } catch (e) {
-      onNotify(false, extractErrorMessage(e, 'Failed to save the profile'))
+      onNotify(false, extractErrorMessage(e, t('form.saveFailed')))
     } finally {
       setSaving(false)
     }
@@ -75,36 +78,36 @@ export default function UeProfilesPanel({ lab, selectedId, onSelect, onNotify, c
   return (
     <div className={ps.panel}>
       <div className={ps.saveBar}>
-        <span className={ps.saveState}>{hasConflicts ? `${check.conflicts.length} conflict${check.conflicts.length === 1 ? '' : 's'} to resolve` : isNew ? 'Not saved yet' : dirty ? 'Unsaved changes' : 'Saved'}</span>
-        {draft.id && dirty && <Button small onClick={() => setDraft(base)}>Discard</Button>}
-        <Button kind="primary" small busy={saving} disabled={hasConflicts || (!dirty && !isNew)} title={hasConflicts ? 'Resolve the conflicts first' : undefined} onClick={save}>
-          {isNew ? 'Save profile' : 'Save'}
+        <span className={ps.saveState}>{hasConflicts ? t('form.conflicts', { count: check.conflicts.length }) : isNew ? t('form.notSaved') : dirty ? t('form.unsaved') : tc('word.saved')}</span>
+        {draft.id && dirty && <Button small onClick={() => setDraft(base)}>{tc('action.discard')}</Button>}
+        <Button kind="primary" small busy={saving} disabled={hasConflicts || (!dirty && !isNew)} title={hasConflicts ? t('form.resolveFirst') : undefined} onClick={save}>
+          {isNew ? tc('action.saveProfile') : tc('action.save')}
         </Button>
       </div>
       <div className={ps.section}>
-        {up && <p className={ps.banner}>This profile's UE is running. Changes apply the next time it is deployed.</p>}
-        {isNew && <p className={ps.banner}>A new profile{draft.name ? ` (${draft.name})` : ''}. Every field is editable; save it, then deploy it from the header.</p>}
-        {lab.coreRunning && <p className={ps.banner}>On the lab free5GC this UE registers only if it has a matching subscriber (Core Network → Subscribers).</p>}
+        {up && <p className={ps.banner}>{t('ueForm.running')}</p>}
+        {isNew && <p className={ps.banner}>{draft.name ? t('form.newBannerNamed', { name: draft.name }) : t('form.newBanner')}</p>}
+        {lab.coreRunning && <p className={ps.banner}>{t('ueForm.subscriberNote')}</p>}
         {others.map((c) => <p key={c.field} className={`${ps.banner} ${ps.bannerWarn}`}>{c.message}</p>)}
         <div className={ps.grid}>
-          <Field wide label="Profile name" value={draft.name} onChange={(v) => set({ name: v })} conflict={conflict('name')} />
+          <Field wide label={t('form.profileName')} value={draft.name} onChange={(v) => set({ name: v })} conflict={conflict('name')} />
           <Field label="MCC" value={draft.mcc} onChange={(v) => set({ mcc: v })} pattern={/^\d{3}$/} conflict={conflict('mcc')} />
           <Field label="MNC" value={draft.mnc} onChange={(v) => set({ mnc: v })} pattern={/^\d{2,3}$/} conflict={conflict('mnc')} />
-          <Field wide label="MSIN" value={draft.msin} onChange={(v) => set({ msin: v })} pattern={/^\d{9,10}$/} hint={<>9 or 10 digits · <span className={ps.range}>{profileUeId(draft)}</span></>} conflict={conflict('msin')} />
-          <Field wide label="Key (K)" value={draft.permanentKey} onChange={(v) => set({ permanentKey: v })} pattern={HEX(32)} conflict={conflict('permanentKey')} />
+          <Field wide label="MSIN" value={draft.msin} onChange={(v) => set({ msin: v })} pattern={/^\d{9,10}$/} hint={<>{t('ueForm.msinHint')} · <span className={ps.range}>{profileUeId(draft)}</span></>} conflict={conflict('msin')} />
+          <Field wide label={t('ueForm.key')} value={draft.permanentKey} onChange={(v) => set({ permanentKey: v })} pattern={HEX(32)} conflict={conflict('permanentKey')} />
           <Field wide label="OPc" value={draft.opValue} onChange={(v) => set({ opValue: v })} pattern={HEX(32)} conflict={conflict('opValue')} />
           <Field label="AMF" value={draft.amf} onChange={(v) => set({ amf: v })} pattern={HEX(4)} conflict={conflict('amf')} />
           <Field label="SQN" value={draft.sqn} onChange={(v) => set({ sqn: v })} pattern={HEX(12)} conflict={conflict('sqn')} />
           <Field label="DNN" value={draft.dnn ?? ''} onChange={(v) => set({ dnn: v })} conflict={conflict('dnn')} />
           <Field label="SST" value={draft.sst} onChange={(v) => set({ sst: v })} pattern={/^\d{1,3}$/} conflict={conflict('sst')} />
-          <Field label="SD" value={draft.sd ?? ''} onChange={(v) => set({ sd: v })} pattern={/^([0-9a-fA-F]{6})?$/} hint="Auto picks a gNB with this SD" conflict={conflict('sd')} />
+          <Field label="SD" value={draft.sd ?? ''} onChange={(v) => set({ sd: v })} pattern={/^([0-9a-fA-F]{6})?$/} hint={t('ueForm.sdHint')} conflict={conflict('sd')} />
           <div className={`${ps.field} ${ps.wide}`}>
             <label htmlFor="ue-gnb">gNB</label>
             <select id="ue-gnb" className={ps.input} value={draft.gnbProfileId ?? ''} onChange={(e) => set({ gnbProfileId: e.target.value || undefined })}>
-              <option value="">Auto: a running gNB with this SD</option>
+              <option value="">{t('ueForm.gnbAuto')}</option>
               {lab.gnbProfiles.profiles.map((g) => <option key={g.id} value={g.id}>{g.name}{g.sd ? ` · SD ${g.sd}` : ''}</option>)}
             </select>
-            <span className={ps.fieldHint}>Where this UE deploys by default (and with Deploy selected); a row's Deploy can still pick another.</span>
+            <span className={ps.fieldHint}>{t('ueForm.gnbHint')}</span>
           </div>
         </div>
       </div>

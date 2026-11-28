@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ID, overviewCores, ueGnbId } from '../canvas/graph'
 import { NodeIcon, type IconName } from '../canvas/icons'
 import { useEvents } from '../console/EventsContext'
@@ -25,12 +26,13 @@ type Pt = { x: number; y: number }
 interface View { k: number; tx: number; ty: number }
 export type TwinLayer = 'ue' | 'gnb' | 'core' | 'dn'
 
-// the layers, top to bottom as the panel lists them (drawn bottom-up)
-const LAYERS: { id: TwinLayer; label: string; icon: IconName }[] = [
-  { id: 'ue', label: 'UE', icon: 'ue' },
-  { id: 'gnb', label: 'gNB', icon: 'gnb' },
-  { id: 'core', label: 'Core', icon: 'core' },
-  { id: 'dn', label: 'DN', icon: 'cloud' },
+// the layers, top to bottom as the panel lists them (drawn bottom-up);
+// each one's label is twin:layer.<id>
+const LAYERS: { id: TwinLayer; icon: IconName }[] = [
+  { id: 'ue', icon: 'ue' },
+  { id: 'gnb', icon: 'gnb' },
+  { id: 'core', icon: 'core' },
+  { id: 'dn', icon: 'cloud' },
 ]
 
 const GRID = 40 // one map cell; dropped points snap to half of it
@@ -45,13 +47,6 @@ const PUSH_MS = 200
 // a gNB's coverage is painted by its RSRP, from RSRP_STRONG down to
 // q-RxLevMin, with no edge line
 const COVERAGE_ALPHA = 0.36
-
-const RADIO_STATE: Record<string, string> = {
-  unplaced: 'not on the map',
-  connected: 'connected',
-  measuring: 'measuring',
-  handover: 'handing over',
-}
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP
 
@@ -98,6 +93,8 @@ interface Edge { id: string; from: string; to: string; label: string; live: bool
 // backend's radio manager, which computes the RSRPs and, with handover
 // on, hands UEs over as they are dragged between gNBs of one core.
 export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
+  const { t } = useTranslation('twin')
+  const { t: tc } = useTranslation()
   const lab = useLab()
   const { ueLive } = useEvents()
   const { radio, ueRadio, pushPositions } = useRadio()
@@ -141,7 +138,7 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
   for (const r of ues) {
     const live = ueLive[r.ueId]
     const gid = ueGnbId(lab, r)
-    points.push({ key: `ue:${r.ueId}`, id: ID.ue(r.ueId), layer: 'ue', icon: 'ue', label: r.ueId.replace(/^imsi-/, ''), sub: live?.ip ?? (live?.stage ? STAGE_LABEL[live.stage] : r.status), status: r.status, tone: stageClass(live?.stage, r.status) })
+    points.push({ key: `ue:${r.ueId}`, id: ID.ue(r.ueId), layer: 'ue', icon: 'ue', label: r.ueId.replace(/^imsi-/, ''), sub: live?.ip ?? (live?.stage ? STAGE_LABEL[live.stage] : tc(`status.${r.status}`)), status: r.status, tone: stageClass(live?.stage, r.status) })
     if (lab.gnbs.some((g) => g.id === gid)) edges.push({ id: `uu:${r.ueId}`, from: `ue:${r.ueId}`, to: `gnb:${gid}`, label: 'Uu', live: r.status === 'running' && live?.stage !== 'failed' })
   }
 
@@ -224,7 +221,7 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
       st.at = performance.now()
       pushPositions(JSON.parse(positions)).then(() => { st.failed = false }).catch((err) => {
         // say it once, not on every move
-        if (!st.failed) addError(extractErrorMessage(err, 'Failed to send the map positions to the radio manager'))
+        if (!st.failed) addError(extractErrorMessage(err, t('map.pushFailed')))
         st.failed = true
         st.sent = ''
       })
@@ -233,7 +230,7 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
     const wait = PUSH_MS - (performance.now() - st.at)
     if (wait <= 0) send()
     else st.timer = window.setTimeout(send, wait)
-  }, [positions, pushPositions, addError])
+  }, [positions, pushPositions, addError, t])
   useEffect(() => () => window.clearTimeout(pushed.current.timer), [])
 
   const shown = (layer: TwinLayer) => !hiddenLayers.includes(layer)
@@ -360,7 +357,7 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
 
   return (
     <div ref={wrap} className={styles.wrap}>
-      <svg className={styles.svg} role="group" aria-label="Lab map: cores, data networks, gNBs and UEs as points on a grid, on four layers" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      <svg className={styles.svg} role="group" aria-label={t('map.aria')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <defs>
           <pattern id="twin-minor" width={GRID} height={GRID} patternUnits="userSpaceOnUse" patternTransform={gridT}>
             <path d={`M${GRID} 0H0V${GRID}`} fill="none" className={styles.gridMinor} />
@@ -420,14 +417,14 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
             return (
               <g key={`target-${p.key}`} pointerEvents="none">
                 <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`${styles.target} ${rs.state === 'handover' ? styles.targetOn : ''}`} />
-                <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} textAnchor="middle" className={styles.linkLabel}>{rs.state === 'handover' ? 'handover' : 'target'}</text>
+                <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} textAnchor="middle" className={styles.linkLabel}>{rs.state === 'handover' ? t('map.handover') : t('map.target')}</text>
               </g>
             )
           })}
 
           {/* the layers, bottom up: DN, Core, gNB, UE */}
           {(['dn', 'core', 'gnb', 'ue'] as TwinLayer[]).filter(shown).map((layer) => (
-            <g key={layer} aria-label={`${layer} layer`}>
+            <g key={layer} aria-label={t('map.layerAria', { layer })}>
               {points.filter((p) => p.layer === layer).map((p) => {
                 const at = posOf(p.key)
                 const small = layer === 'ue'
@@ -440,7 +437,7 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
                     data-point={p.key}
                     role="button"
                     tabIndex={0}
-                    aria-label={`${p.label}${p.status ? `, ${p.status}` : ''}`}
+                    aria-label={`${p.label}${p.status ? `, ${tc(`status.${p.status}`)}` : ''}`}
                     aria-pressed={on}
                     className={`${styles.point} ${on ? styles.on : ''} ${locked ? styles.locked : ''} ${drag?.key === p.key ? styles.dragging : ''} ${p.rsrp !== undefined && p.rsrp < Q_RXLEVMIN ? styles.weak : ''}`}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id) } }}
@@ -463,17 +460,17 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
       </svg>
 
       <div className={styles.layers} data-no-pan>
-        <p className={styles.layersTitle}>Layers</p>
+        <p className={styles.layersTitle}>{t('layers.title')}</p>
         {LAYERS.map((l) => (
           <div key={l.id} className={styles.layerRow}>
             <label className={styles.layerShow}>
               <input type="checkbox" checked={shown(l.id)} onChange={() => toggle(hiddenLayers, setHiddenLayers, l.id)} />
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><NodeIcon name={l.icon} x={0} y={0} size={24} /></svg>
-              <span>{l.label}</span>
+              <span>{t(`layer.${l.id}`)}</span>
               <b>{count(l.id)}</b>
             </label>
-            <button type="button" className={`${styles.lock} ${lockedLayers.includes(l.id) ? styles.lockOn : ''}`} aria-pressed={lockedLayers.includes(l.id)} title={lockedLayers.includes(l.id) ? `Unlock: ${l.label} points can be dragged` : `Lock: ${l.label} points stay put`} onClick={() => toggle(lockedLayers, setLockedLayers, l.id)}>
-              {lockedLayers.includes(l.id) ? 'locked' : 'lock'}
+            <button type="button" className={`${styles.lock} ${lockedLayers.includes(l.id) ? styles.lockOn : ''}`} aria-pressed={lockedLayers.includes(l.id)} title={lockedLayers.includes(l.id) ? t('layers.unlockTitle', { layer: t(`layer.${l.id}`) }) : t('layers.lockTitle', { layer: t(`layer.${l.id}`) })} onClick={() => toggle(lockedLayers, setLockedLayers, l.id)}>
+              {lockedLayers.includes(l.id) ? t('layers.locked') : t('layers.lock')}
             </button>
           </div>
         ))}
@@ -493,36 +490,36 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
           <div className={styles.card} data-no-pan>
             <p className={styles.cardTitle}>{ue.label}</p>
             <dl>
-              <dt>Serving gNB</dt><dd>{servingName ?? '—'}</dd>
-              <dt>Distance</dt><dd>{d !== undefined ? `${d.toFixed(0)} m` : '—'}</dd>
+              <dt>{t('card.serving')}</dt><dd>{servingName ?? '—'}</dd>
+              <dt>{t('card.distance')}</dt><dd>{d !== undefined ? `${d.toFixed(0)} m` : '—'}</dd>
               <dt>RSRP</dt><dd>{ue.rsrp !== undefined ? `${formatRsrp(ue.rsrp)} · ${rsrpQuality(ue.rsrp)}` : '—'}</dd>
               <dt>RSRP (L3)</dt><dd>{rs && rs.state !== 'unplaced' ? formatRsrp(rs.rsrp) : '—'}</dd>
-              <dt>Strongest</dt><dd>{ue.best ? `${ue.best.name} · ${formatRsrp(ue.best.rsrp)}` : '—'}</dd>
-              <dt>Radio state</dt><dd>{rs ? RADIO_STATE[rs.state] : '—'}</dd>
-              {rs?.target && <><dt>Target</dt><dd>{`${nameOf(rs.target)} · ${formatRsrp(rs.targetRsrp ?? 0)}`}</dd></>}
-              {rs?.enteringSince && cfg && <><dt>{cfg.event} entered</dt><dd>{`${Math.min(cfg.timeToTrigger, Math.max(0, Date.now() - Date.parse(rs.enteringSince)))} / ${cfg.timeToTrigger} ms`}</dd></>}
+              <dt>{t('card.strongest')}</dt><dd>{ue.best ? `${ue.best.name} · ${formatRsrp(ue.best.rsrp)}` : '—'}</dd>
+              <dt>{t('card.radioState')}</dt><dd>{rs ? t(`radioState.${rs.state}`) : '—'}</dd>
+              {rs?.target && <><dt>{t('card.target')}</dt><dd>{`${nameOf(rs.target)} · ${formatRsrp(rs.targetRsrp ?? 0)}`}</dd></>}
+              {rs?.enteringSince && cfg && <><dt>{t('card.entered', { event: cfg.event })}</dt><dd>{`${Math.min(cfg.timeToTrigger, Math.max(0, Date.now() - Date.parse(rs.enteringSince)))} / ${cfg.timeToTrigger} ms`}</dd></>}
             </dl>
             {cfg && (cfg.enabled
               ? <p className={styles.cardNote}>{cfg.event === 'A3'
-                ? `Handover on: measuring under ${cfg.a2Threshold} dBm (A2); handed over once a neighbour is ${cfg.a3Offset} dB better (A3, ±${cfg.hysteresis} dB hysteresis) for ${cfg.timeToTrigger} ms.`
-                : `Handover on: measuring under ${cfg.a2Threshold} dBm (A2); handed over once this one is under ${cfg.a5Threshold1} dBm and a neighbour over ${cfg.a5Threshold2} dBm (A5, ±${cfg.hysteresis} dB hysteresis) for ${cfg.timeToTrigger} ms.`}</p>
-              : better && <p className={styles.cardNote}>{ue.best!.name} is stronger here. Turn handover on (Layers panel) to hand UEs over as they move.</p>)}
-            {ue.rsrp !== undefined && ue.rsrp < Q_RXLEVMIN && <p className={styles.cardNote}>Out of coverage (under q-RxLevMin {Q_RXLEVMIN} dBm). It stays attached: fru-lab never detaches a UE for its signal.</p>}
+                ? t('card.noteA3', { a2: cfg.a2Threshold, offset: cfg.a3Offset, hys: cfg.hysteresis, ttt: cfg.timeToTrigger })
+                : t('card.noteA5', { a2: cfg.a2Threshold, t1: cfg.a5Threshold1, t2: cfg.a5Threshold2, hys: cfg.hysteresis, ttt: cfg.timeToTrigger })}</p>
+              : better && <p className={styles.cardNote}>{t('card.stronger', { name: ue.best!.name })}</p>)}
+            {ue.rsrp !== undefined && ue.rsrp < Q_RXLEVMIN && <p className={styles.cardNote}>{t('card.outOfCoverage', { q: Q_RXLEVMIN })}</p>}
           </div>
         )
       })()}
       <div className={styles.legend} data-no-pan>
-        <span><i className={styles.ok} /> UE ready</span>
-        <span><i className={styles.wait} /> connecting</span>
-        <span><i className={styles.bad} /> failed</span>
-        <span className={styles.hint}>faded UE: under {Q_RXLEVMIN} dBm</span>
-        <label className={styles.scale}>1 cell = <NumberInput min={1} max={100000} value={scale} onChange={setScale} aria-label="Metres per grid cell" /> m</label>
+        <span><i className={styles.ok} /> {t('legend.ready')}</span>
+        <span><i className={styles.wait} /> {t('legend.connecting')}</span>
+        <span><i className={styles.bad} /> {t('legend.failed')}</span>
+        <span className={styles.hint}>{t('legend.faded', { q: Q_RXLEVMIN })}</span>
+        <label className={styles.scale}>{t('legend.cell')} <NumberInput min={1} max={100000} value={scale} onChange={setScale} aria-label={t('legend.scaleAria')} /> m</label>
       </div>
       <div className={styles.tools} data-no-pan>
-        <button type="button" onClick={() => zoomAt(1.2, size.w / 2, size.h / 2)} aria-label="Zoom in">+</button>
-        <button type="button" onClick={() => zoomAt(1 / 1.2, size.w / 2, size.h / 2)} aria-label="Zoom out">−</button>
-        <button type="button" onClick={fit} aria-label="Fit to screen" title="Fit">Fit</button>
-        <button type="button" onClick={() => setPlaced({})} disabled={Object.keys(placed).length === 0} title="Put every point back where fru-lab places it">Reset layout</button>
+        <button type="button" onClick={() => zoomAt(1.2, size.w / 2, size.h / 2)} aria-label={t('tools.zoomIn')}>+</button>
+        <button type="button" onClick={() => zoomAt(1 / 1.2, size.w / 2, size.h / 2)} aria-label={t('tools.zoomOut')}>−</button>
+        <button type="button" onClick={fit} aria-label={t('tools.fitAria')} title={t('tools.fit')}>{t('tools.fit')}</button>
+        <button type="button" onClick={() => setPlaced({})} disabled={Object.keys(placed).length === 0} title={t('tools.resetTitle')}>{t('tools.reset')}</button>
       </div>
     </div>
   )

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import AppLayout from '../../components/layout/AppLayout'
 import { useConfirm } from '../../components/feedback/Feedback'
@@ -24,6 +25,8 @@ const LAB_ID = 'lab'
 // a saved one) opens its form on the right; each core also has its own
 // page under Core Network in the sidebar.
 export default function CoreNetworksPage() {
+  const { t } = useTranslation('core')
+  const { t: tc } = useTranslation()
   const navigate = useNavigate()
   const lab = useLab()
   const { networks, save, remove } = lab.coreNetworks
@@ -43,63 +46,63 @@ export default function CoreNetworksPage() {
   async function onSave(n: CoreNetwork) {
     try {
       const saved = await save(n)
-      addSuccess(`${n.id ? 'Saved' : 'Added'} core network ${saved.name}`)
+      addSuccess(n.id ? t('toast.saved', { name: saved.name }) : t('toast.added', { name: saved.name }))
       if (saved.id) pick(saved.id)
     } catch (error) {
-      addError(extractErrorMessage(error, 'Failed to save the core network'))
+      addError(extractErrorMessage(error, t('toast.saveFailed')))
       throw error
     }
   }
 
   async function onDelete(n: CoreNetwork) {
-    if (!n.id || !await confirm({ title: `Delete core network ${n.name}?`, message: 'Its page goes too. gNB profiles pointing at its addresses keep them.', confirmLabel: 'Delete', danger: true })) return
+    if (!n.id || !await confirm({ title: t('confirmDelete.title', { name: n.name }), message: t('confirmDelete.message'), confirmLabel: tc('action.delete'), danger: true })) return
     try {
       await remove(n.id)
       setParams({}, { replace: true })
-      addSuccess(`Deleted core network ${n.name}`)
+      addSuccess(t('toast.deleted', { name: n.name }))
     } catch (error) {
-      addError(extractErrorMessage(error, 'Failed to delete the core network'))
+      addError(extractErrorMessage(error, t('toast.deleteFailed')))
     }
   }
 
   // free5GC: Deploy (pick a template) or Stop
-  async function deployLab(t: string) {
+  async function deployLab(tpl: string) {
     try {
-      await lab.free5gc.deploy(t as Free5gcTemplate)
-      addSuccess(`free5GC ${templateLabel(t as Free5gcTemplate)} is starting`)
+      await lab.free5gc.deploy(tpl as Free5gcTemplate)
+      addSuccess(t('starting', { name: 'free5GC', template: templateLabel(tpl as Free5gcTemplate) }))
     } catch (error) {
-      addError(extractErrorMessage(error, 'free5GC deploy failed'))
+      addError(extractErrorMessage(error, t('toast.deployFailed', { name: 'free5GC' })))
     }
   }
   async function stopLab() {
     try {
       await lab.free5gc.stop()
-      addSuccess('free5GC stopped')
+      addSuccess(t('stoppedToast', { name: 'free5GC' }))
     } catch (error) {
-      addError(extractErrorMessage(error, 'Failed to stop free5GC'))
+      addError(extractErrorMessage(error, t('toast.stopFailed', { name: 'free5GC' })))
     }
   }
   // a free5GC core network: Deploy (pick a template) or Stop, like free5GC
-  async function deployCore(c: LabCore, t: string) {
+  async function deployCore(c: LabCore, tpl: string) {
     try {
-      await c.deploy(t as Free5gcTemplate)
-      addSuccess(`${c.name} ${templateLabel(t as Free5gcTemplate)} is starting`)
+      await c.deploy(tpl as Free5gcTemplate)
+      addSuccess(t('starting', { name: c.name, template: templateLabel(tpl as Free5gcTemplate) }))
     } catch (error) {
-      addError(extractErrorMessage(error, `${c.name} deploy failed`))
+      addError(extractErrorMessage(error, t('toast.deployFailed', { name: c.name })))
     }
   }
   async function stopCore(c: LabCore) {
     try {
       await c.stop()
-      addSuccess(`${c.name} stopped`)
+      addSuccess(t('stoppedToast', { name: c.name }))
     } catch (error) {
-      addError(extractErrorMessage(error, `Failed to stop ${c.name}`))
+      addError(extractErrorMessage(error, t('toast.stopFailed', { name: c.name })))
     }
   }
   const templateItems = FREE5GC_TEMPLATE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
   const coreAction = (c: LabCore) => (c.status === 'stopped'
-    ? <PickMenu label="Deploy" title={`${c.name} template`} items={templateItems} busy={c.pending} onPick={(t) => deployCore(c, t)} />
-    : <Button kind="danger" small busy={c.pending} disabled={Boolean(c.stopBlocked)} title={c.stopBlocked} onClick={() => stopCore(c)}>Stop</Button>)
+    ? <PickMenu label={tc('action.deploy')} title={t('list.pickTemplate', { name: c.name })} items={templateItems} busy={c.pending} onPick={(tpl) => deployCore(c, tpl)} />
+    : <Button kind="danger" small busy={c.pending} disabled={Boolean(c.stopBlocked)} title={c.stopBlocked} onClick={() => stopCore(c)}>{tc('action.stop')}</Button>)
 
   // the cores outside the lab: Enable puts the core in the lab (on the Overview), Disable
   // takes it out
@@ -108,25 +111,25 @@ export default function CoreNetworksPage() {
     setToggling(n.id ?? null)
     try {
       await save({ ...n, enabled })
-      addSuccess(`${enabled ? 'Enabled' : 'Disabled'} core network ${n.name}`)
+      addSuccess(enabled ? t('toast.enabled', { name: n.name }) : t('toast.disabled', { name: n.name }))
     } catch (error) {
-      addError(extractErrorMessage(error, `Failed to ${enabled ? 'enable' : 'disable'} ${n.name}`))
+      addError(extractErrorMessage(error, enabled ? t('toast.enableFailed', { name: n.name }) : t('toast.disableFailed', { name: n.name })))
     } finally {
       setToggling(null)
     }
   }
   const labAction = lab.nodes.core.status === 'stopped'
-    ? <PickMenu label="Deploy" title="free5GC template" items={templateItems} busy={lab.free5gc.isActionPending} onPick={deployLab} />
-    : <Button kind="danger" small busy={lab.free5gc.isActionPending} disabled={Boolean(lab.blocked.coreStop)} title={lab.blocked.coreStop} onClick={stopLab}>Stop</Button>
+    ? <PickMenu label={tc('action.deploy')} title={t('list.pickTemplate', { name: 'free5GC' })} items={templateItems} busy={lab.free5gc.isActionPending} onPick={deployLab} />
+    : <Button kind="danger" small busy={lab.free5gc.isActionPending} disabled={Boolean(lab.blocked.coreStop)} title={lab.blocked.coreStop} onClick={stopLab}>{tc('action.stop')}</Button>
   const extAction = (n: CoreNetwork) => (n.enabled
-    ? <Button kind="danger" small busy={toggling === n.id} onClick={() => setEnabled(n, false)}>Disable</Button>
-    : <Button kind="primary" small busy={toggling === n.id} onClick={() => setEnabled(n, true)}>Enable</Button>)
+    ? <Button kind="danger" small busy={toggling === n.id} onClick={() => setEnabled(n, false)}>{tc('action.disable')}</Button>
+    : <Button kind="primary" small busy={toggling === n.id} onClick={() => setEnabled(n, true)}>{tc('action.enable')}</Button>)
 
   const coreStatus = lab.nodes.core.status
   const list = (
     <ItemList
-      label="Core networks"
-      columns={['Name', 'N2 (AMF)', 'N3 (UPF)', 'DNs', 'gNBs']}
+      label={tc('word.coreNetworks')}
+      columns={[tc('word.name'), 'N2 (AMF)', 'N3 (UPF)', 'DNs', 'gNBs']}
       template="minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 3rem"
       rows={[
         { id: LAB_ID, status: coreStatus, cells: [lab.labCore.name, lab.labCore.n2Ip, lab.labCore.n3Ip, lab.labCore.dns.map((d) => d.name).join(', '), gnbsOn().length], action: labAction },
@@ -143,8 +146,8 @@ export default function CoreNetworksPage() {
       selectedId={selId}
       onSelect={pick}
       defaultSort={{ key: '0', dir: 'asc' }}
-      head={<Button kind="primary" small onClick={() => setAdding(true)}>+ Add network</Button>}
-      empty="No core networks."
+      head={<Button kind="primary" small onClick={() => setAdding(true)}>{t('list.addNetwork')}</Button>}
+      empty={t('list.empty')}
     />
   )
 
@@ -152,7 +155,7 @@ export default function CoreNetworksPage() {
   if (adding) {
     detail = (
       <>
-        <DetailHeader icon="core" name="New core network" sub="a free5GC on this host, or a core outside the lab" actions={<Button small onClick={() => setAdding(false)}>Cancel</Button>} />
+        <DetailHeader icon="core" name={t('list.newName')} sub={t('list.newSub')} actions={<Button small onClick={() => setAdding(false)}>{tc('action.cancel')}</Button>} />
         <CoreNetworkForm value={NEW_CORE} takenNames={networks.map((n) => n.name)} onSave={onSave} />
       </>
     )
@@ -164,13 +167,13 @@ export default function CoreNetworksPage() {
         <DetailHeader
           icon="core"
           name={selected.name}
-          sub={`free5GC on this host${selected.slot ? ` · slot ${selected.slot}` : ''} · ${c.template ? templateLabel(c.template) : 'not running'} · ${c.gnbs.length} gNB attached`}
+          sub={[t('onThisHost'), selected.slot ? t('slot', { slot: selected.slot }) : '', c.template ? templateLabel(c.template) : t('list.notRunning'), t('list.gnbAttached', { count: c.gnbs.length })].filter(Boolean).join(' · ')}
           status={c.status}
           actions={(
             <>
               {coreAction(c)}
-              <Button small onClick={() => navigate(`/core-network/n/${selected.id}`)}>Open page</Button>
-              <Button kind="danger" small disabled={up} title={up ? 'Stop it first' : undefined} onClick={() => onDelete(selected)}>Delete</Button>
+              <Button small onClick={() => navigate(`/core-network/n/${selected.id}`)}>{t('list.openPage')}</Button>
+              <Button kind="danger" small disabled={up} title={up ? t('list.stopFirst') : undefined} onClick={() => onDelete(selected)}>{tc('action.delete')}</Button>
             </>
           )}
         />
@@ -183,14 +186,14 @@ export default function CoreNetworksPage() {
         <DetailHeader
           icon="core"
           name={selected.name}
-          sub={`outside the lab · ${selected.enabled ? 'enabled' : 'disabled'} · ${gnbsOn(selected).length} gNB attached`}
+          sub={[t('outsideLab'), selected.enabled ? t('list.enabled') : t('list.disabled'), t('list.gnbAttached', { count: gnbsOn(selected).length })].join(' · ')}
           status={selected.enabled ? 'running' : 'stopped'}
-          statusText={selected.enabled ? 'ENABLED' : 'DISABLED'}
+          statusText={selected.enabled ? t('list.enabledTag') : t('list.disabledTag')}
           actions={(
             <>
               {extAction(selected)}
-              <Button small onClick={() => navigate(`/core-network/n/${selected.id}`)}>Open page</Button>
-              <Button kind="danger" small disabled={Boolean(selected.enabled)} title={selected.enabled ? 'Disable it first' : undefined} onClick={() => onDelete(selected)}>Delete</Button>
+              <Button small onClick={() => navigate(`/core-network/n/${selected.id}`)}>{t('list.openPage')}</Button>
+              <Button kind="danger" small disabled={Boolean(selected.enabled)} title={selected.enabled ? t('list.disableFirst') : undefined} onClick={() => onDelete(selected)}>{tc('action.delete')}</Button>
             </>
           )}
         />
@@ -203,28 +206,28 @@ export default function CoreNetworksPage() {
         <DetailHeader
           icon="core"
           name={lab.labCore.name}
-          sub={lab.runningTemplate ? `${templateLabel(lab.runningTemplate)} · deployed by fru-lab` : 'deployed by fru-lab · not running'}
+          sub={lab.runningTemplate ? `${templateLabel(lab.runningTemplate)} · ${t('list.deployedBy')}` : `${t('list.deployedBy')} · ${t('list.notRunning')}`}
           status={coreStatus}
-          actions={<>{labAction}<Button small onClick={() => navigate('/core-network/lab')}>Open page</Button></>}
+          actions={<>{labAction}<Button small onClick={() => navigate('/core-network/lab')}>{t('list.openPage')}</Button></>}
         />
-        <Section title="Addresses">
+        <Section title={t('addresses')}>
           <KV rows={[
             { k: 'N2 (AMF)', v: `${lab.labCore.n2Ip} · ${lab.labCore.n2Interface}` },
             { k: 'N3 (UPF)', v: `${lab.labCore.n3Ip} · ${lab.labCore.n3Interface}` },
             { k: 'DN', v: lab.labCore.dns.map((d) => d.name).join(', ') },
           ]} />
-          <p className={ui.empty} style={{ padding: '0.5rem 0 0' }}>The lab core's addresses are fixed. Deploy or stop it, and pick its template, on its page.</p>
+          <p className={ui.empty} style={{ padding: '0.5rem 0 0' }}>{t('list.labFixed')}</p>
         </Section>
       </>
     )
   }
 
   return (
-    <AppLayout crumbs={[{ label: 'Networks' }]} fill>
+    <AppLayout crumbs={[{ label: t('networks') }]} fill>
       <Workbench
-        title="Core networks"
-        status={<><span>cores <b>{networks.length + 1}</b></span><span>free5GC <b>{coreStatus}</b></span>{lab.free5gcCores.length > 0 && <span>free5GC cores up <b>{lab.upCores.length}/{lab.free5gcCores.length}</b></span>}<span>external enabled <b>{networks.filter((n) => !isFree5gcCore(n) && n.enabled).length}</b></span></>}
-        body={<Split storageKey="frulab-split-cores" defaultRatio={0.6} left={list} right={detail} leftLabel="Core network list" rightLabel="Core network detail" />}
+        title={tc('word.coreNetworks')}
+        status={<><span>{t('list.statCores')} <b>{networks.length + 1}</b></span><span>free5GC <b>{coreStatus}</b></span>{lab.free5gcCores.length > 0 && <span>{t('list.statCoresUp')} <b>{lab.upCores.length}/{lab.free5gcCores.length}</b></span>}<span>{t('list.statExternal')} <b>{networks.filter((n) => !isFree5gcCore(n) && n.enabled).length}</b></span></>}
+        body={<Split storageKey="frulab-split-cores" defaultRatio={0.6} left={list} right={detail} leftLabel={t('list.listLabel')} rightLabel={t('list.detailLabel')} />}
       />
     </AppLayout>
   )
