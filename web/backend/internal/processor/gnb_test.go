@@ -2,7 +2,6 @@ package processor
 
 import (
 	"backend/model"
-	"net"
 	"strings"
 	"testing"
 )
@@ -10,7 +9,7 @@ import (
 var testGnbs = []runningGnb{
 	{Target: "gnb-aaaaaaaaaaaa", ProfileName: "A", Core: model.GnbCoreLab, Sd: "112233", GnbID: "000001", N2Ip: "10.0.1.20", RanIp: "10.0.2.200"},
 	{Target: "gnb-bbbbbbbbbbbb", ProfileName: "B", Core: model.GnbCoreLab, Sd: "445566", GnbID: "000002", N2Ip: "10.0.1.21", RanIp: "10.0.2.201"},
-	{Target: "gnb-cccccccccccc", ProfileName: "C", Core: model.GnbCoreExternal, Sd: "445566", GnbID: "000003", N2Ip: "192.168.1.5", HostIp: "192.168.1.5", RanIp: "192.168.1.5"},
+	{Target: "gnb-cccccccccccc", ProfileName: "C", Core: model.GnbCoreExternal, Sd: "445566", GnbID: "000003", N2Ip: "192.168.1.5", RanIp: "192.168.1.5"},
 }
 
 func TestPickUeGnb(t *testing.T) {
@@ -53,7 +52,7 @@ func TestGnbDeployConflicts(t *testing.T) {
 	}
 
 	ext := validLabGnb()
-	ext.ID, ext.Core, ext.N2Ip, ext.GnbID, ext.HostIp = "ffffffffffff", model.GnbCoreExternal, "", "00ffff", "192.168.1.5"
+	ext.ID, ext.Core, ext.N2Ip, ext.GnbID, ext.LocalN2Ip = "ffffffffffff", model.GnbCoreExternal, "", "00ffff", "192.168.1.5/24"
 	if got := gnbDeployConflicts(&ext, testGnbs); len(got) != 1 || !strings.Contains(got[0], "192.168.1.5") {
 		t.Fatalf("external: %v", got)
 	}
@@ -82,28 +81,6 @@ func TestIsGnbTarget(t *testing.T) {
 	} {
 		if isGnbTarget(target) != want {
 			t.Errorf("%s: want %v", target, want)
-		}
-	}
-}
-
-func TestUsableHostInterface(t *testing.T) {
-	up := net.FlagUp | net.FlagBroadcast
-	for _, tc := range []struct {
-		name  string
-		flags net.Flags
-		want  bool
-	}{
-		{"eth0", up, true},
-		{"enp3s0", up, true},
-		{"eth1", net.FlagBroadcast, false},
-		{"lo", net.FlagUp | net.FlagLoopback, false},
-		{"docker0", up, false},
-		{"docker-cn-ran", up, false},
-		{"br-1234", up, false},
-		{"veth99", up, false},
-	} {
-		if usableHostInterface(tc.name, tc.flags) != tc.want {
-			t.Errorf("%s: want %v", tc.name, tc.want)
 		}
 	}
 }

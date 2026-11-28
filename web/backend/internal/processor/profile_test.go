@@ -63,7 +63,7 @@ func TestNormalizeGnbProfile(t *testing.T) {
 	if normalizeGnbProfile(&p) == nil {
 		t.Error("external profile without IPs accepted")
 	}
-	p.AmfIp, p.UpfIp, p.HostIp = "10.0.0.1", "10.0.0.2", "10.0.0.3"
+	p.AmfIp, p.UpfIp, p.LocalN2Ip = "10.0.0.1", "10.0.0.2", "10.0.0.3/24"
 	if normalizeGnbProfile(&p) == nil {
 		t.Error("external profile without hostInterface accepted")
 	}
@@ -71,8 +71,23 @@ func TestNormalizeGnbProfile(t *testing.T) {
 	if d := normalizeGnbProfile(&p); d != nil || p.AmfPort != 38412 || p.N2Ip != "" {
 		t.Fatalf("external profile: %v %+v", d, p)
 	}
-	p.HostIp = "fe80::1"
-	if normalizeGnbProfile(&p) == nil {
-		t.Error("external profile with an IPv6 hostIp accepted")
+	for _, bad := range []string{"fe80::1/64", "10.0.0.3", "10.0.0.3/32", "nope"} {
+		q := p
+		q.LocalN2Ip = bad
+		if normalizeGnbProfile(&q) == nil {
+			t.Errorf("external profile with localN2Ip %q accepted", bad)
+		}
+	}
+	// N3 the same as N2 is no separate N3; an old profile's hostIp is read
+	// as its N2 address
+	q := p
+	q.LocalN3Ip = "10.0.0.3/24"
+	if d := normalizeGnbProfile(&q); d != nil || q.LocalN3Ip != "" {
+		t.Errorf("same N3: %v %q", d, q.LocalN3Ip)
+	}
+	q = p
+	q.LocalN2Ip, q.HostIp = "", "10.0.0.9/24"
+	if d := normalizeGnbProfile(&q); d != nil || q.LocalN2Ip != "10.0.0.9/24" || q.HostIp != "" {
+		t.Errorf("hostIp migration: %v %+v", d, q)
 	}
 }

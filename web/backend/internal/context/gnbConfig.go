@@ -62,14 +62,20 @@ type gnbAddresses struct {
 }
 
 // gnbAddressesFor are p's addresses when UEs dial it at ranIp. A lab-type
-// gNB listens on p.N2Ip (the assigned address) and dials p.AmfIp / p.UpfIp
-// (the lab free5GC's when empty); on an external core everything is the
-// host address.
+// gNB listens on p.N2Ip (the assigned address; its API and Xn too) and
+// dials p.AmfIp / p.UpfIp (the lab free5GC's when empty). An external-core
+// one has the user's own N2 and N3 addresses (on macvlan networks over the
+// host interfaces), UEs dial it at ranIp on ran-ue like any gNB, and its
+// API and Xn are at p.N2Ip, its address on the core's xn network (set by
+// UpGnbInstance, or by the preview).
 func gnbAddressesFor(p *model.GnbProfile, ranIp string) gnbAddresses {
 	if p.Core == model.GnbCoreExternal {
+		n2, _, _ := p.LocalN2()
+		n3, _, _ := p.LocalN3()
+		n2Ip, n3Ip := addrOrEmpty(n2), addrOrEmpty(n3)
 		return gnbAddresses{
 			AmfIp: p.AmfIp, AmfPort: p.AmfPort, UpfIp: p.UpfIp, UpfPort: p.UpfPort,
-			RanN2Ip: p.HostIp, RanN3Ip: p.HostIp, RanUeIp: p.HostIp, ApiIp: p.HostIp,
+			RanN2Ip: n2Ip, RanN3Ip: n3Ip, RanUeIp: ranIp, ApiIp: p.N2Ip,
 		}
 	}
 	amfIp, upfIp := p.AmfIp, p.UpfIp
@@ -86,10 +92,10 @@ func gnbAddressesFor(p *model.GnbProfile, ranIp string) gnbAddresses {
 	}
 }
 
-// gnbComposeTemplate is a profile gNB's compose file: on its core's cn-ran
-// network and the shared ran-ue network at fixed addresses, or on the host
-// network for an external core (so it reaches any core the host can and
-// UEs reach it at the host's address).
+// gnbComposeTemplate is a profile gNB's compose file: every network it
+// joins at a fixed address. A lab-type gNB: its core's cn-ran and the
+// shared ran-ue. An external-core one: the macvlan network(s) of its own
+// N2 / N3 addresses, its core's xn network (API, Xn) and ran-ue.
 var gnbComposeTemplate = template.Must(template.New("compose").Parse(`services:
   gnb:
     container_name: {{.Container}}
@@ -97,34 +103,31 @@ var gnbComposeTemplate = template.Must(template.New("compose").Parse(`services:
     command: ./free-ran-ue gnb -c ./gnbcfg.yaml
     volumes:
       - ./config/gnbcfg.yaml:/free-ran-ue/gnbcfg.yaml
-{{- if .External}}
-    network_mode: host
-{{- else}}
     networks:
-      cn-ran:
-        ipv4_address: {{.N2Ip}}
-      ran-ue:
-        ipv4_address: {{.RanIp}}
+{{- range .Nets}}
+      {{.Key}}:
+        ipv4_address: {{.Ip}}
+{{- end}}
 
 networks:
-  cn-ran:
+{{- range .Nets}}
+  {{.Key}}:
     external: true
-    name: {{.CnRan}}
-  ran-ue:
-    external: true
-    name: ` + RanUeNetwork + `
+    name: {{.Name}}
 {{- end}}
 `))
 
-// renderGnbCompose is the compose file of p's gNB as container; a lab-type
-// one joins cn-ran network cnRan.
-func renderGnbCompose(container string, p *model.GnbProfile, ranIp, cnRan string) (string, error) {
+// gnbNet is one network a gNB joins: its key in the compose file, its
+// Docker name and the gNB's address there.
+type gnbNet struct{ Key, Name, Ip string }
+
+// renderGnbCompose is the compose file of gNB container on nets.
+func renderGnbCompose(container string, nets []gnbNet) (string, error) {
 	var buf bytes.Buffer
 	err := gnbComposeTemplate.Execute(&buf, struct {
-		Container          string
-		External           bool
-		N2Ip, RanIp, CnRan string
-	}{Container: container, External: p.Core == model.GnbCoreExternal, N2Ip: p.N2Ip, RanIp: ranIp, CnRan: cnRan})
+		Container string
+		Nets      []gnbNet
+	}{Container: container, Nets: nets})
 	return buf.String(), err
 }
 
@@ -189,31 +192,86 @@ func (c *composeContext) LockGnbDeploys() func() {
 }
 
 // UpGnbInstance deploys the gNB of profile p (which must have an ID) into
-// <workDir>/gnb-<id>. A lab-type gNB joins cn-ran pool on (the lab
-// free5GC's when nil) at its leased address of the gnb-n2 range there
-// (see ipamContext.Allocate: the same one as last time, else the lowest
-// free one), dials that core's AMF / UPF, and gets its leased address of
-// the gnb-ran range of ran-ue; an external-core one runs on the host
-// network. A failed deploy leaves nothing behind but its leases. The
+// <workDir>/gnb-<id>, on on.
+//
+// A lab-type gNB joins cn-ran pool on (the lab free5GC's when nil) at its
+// leased address of the gnb-n2 range there (see ipamContext.Allocate: the
+// same one as last time, else the lowest free one) and dials that core's
+// AMF / UPF.
+//
+// An external-core one (on is its core's xn pool, see ExternalXnOf) gets
+// the user's own N2 / N3 addresses on macvlan networks over the core's host
+// interfaces (see macvlan.go) and its API / Xn address leased from the
+// gnb-xn range of the xn pool.
+//
+// Both get their leased address of the gnb-ran range of ran-ue, where UEs
+// dial them. A failed deploy leaves nothing behind but its leases. The
 // caller holds LockGnbDeploys.
 func (c *composeContext) UpGnbInstance(ctx context.Context, prof *model.GnbProfile, on *GnbCnRan) (*model.GnbDeployment, error) {
 	p := *prof
 	target := GnbInstanceTarget(p.ID)
-	cnRan := ""
 	d := &model.GnbDeployment{
 		ProfileID: p.ID, ProfileName: p.Name, Core: p.Core, AmfIp: p.AmfIp,
-		HostIp: p.HostIp, HostInterface: p.HostInterface,
-		GnbID: p.GnbID, GnbName: p.GnbName, Sd: p.Sd, N2Ip: p.HostIp, RanIp: p.HostIp,
+		GnbID: p.GnbID, GnbName: p.GnbName, Sd: p.Sd,
 		CoreNetwork: p.CoreNetwork,
 	}
-	if p.Core != model.GnbCoreExternal {
+	ranIp, err := c.ipam.Allocate(ctx, ranUePool(), RangeGnbRan, target, LeaseRoleRan)
+	if err != nil {
+		return nil, err
+	}
+	d.RanIp = ranIp.String()
+	nets := []gnbNet{}
+
+	if p.Core == model.GnbCoreExternal {
+		if on == nil {
+			return nil, fmt.Errorf("gNB profile %s is on an external core without an xn network", p.Name)
+		}
+		n2, n2If, ok2 := p.LocalN2()
+		n3, n3If, ok3 := p.LocalN3()
+		if !ok2 || !ok3 || n2.Bits() > 30 || n3.Bits() > 30 {
+			return nil, fmt.Errorf("gNB profile %s needs its own N2 (and N3) address with a prefix length, like 192.168.20.10/24", p.Name)
+		}
+		if n2If == "" {
+			return nil, fmt.Errorf("gNB profile %s has no host interface for its N2", p.Name)
+		}
+		if err := checkNotHostAddr(n2, n3); err != nil {
+			return nil, err
+		}
+		xnIp, err := c.ipam.Allocate(ctx, on.pool, RangeGnbXn, target, LeaseRoleXn)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.ensureNetwork(ctx, on.pool); err != nil {
+			return nil, err
+		}
+		n2Net, err := c.ensureMacvlan(ctx, n2If, n2)
+		if err != nil {
+			return nil, err
+		}
+		nets = append(nets, gnbNet{"n2", n2Net, n2.Addr().String()})
+		d.MacvlanNetworks = []string{n2Net}
+		if n3Net := MacvlanNetwork(n3If, n3); n3Net != n2Net {
+			if _, err := c.ensureMacvlan(ctx, n3If, n3); err != nil {
+				c.removeMacvlanIfUnused(ctx, n2Net)
+				return nil, err
+			}
+			nets = append(nets, gnbNet{"n3", n3Net, n3.Addr().String()})
+			d.MacvlanNetworks = append(d.MacvlanNetworks, n3Net)
+		} else if n3.Addr() != n2.Addr() {
+			return nil, fmt.Errorf("N2 %s and N3 %s are on one network (%s on %s): use one address for both, or another subnet or interface", n2, n3, n2.Masked(), n2If)
+		}
+		nets = append(nets, gnbNet{"xn", on.Network, xnIp.String()})
+		// its API / Xn address goes into the config as p.N2Ip
+		p.N2Ip = xnIp.String()
+		d.N2Ip, d.ApiIp = n2.Addr().String(), xnIp.String()
+		if n3.Addr() != n2.Addr() {
+			d.N3Ip = n3.Addr().String()
+		}
+		d.HostInterface, d.HostN3Interface = n2If, n3If
+	} else {
 		if on == nil {
 			lab := LabCnRan()
 			on = &lab
-		}
-		ranIp, err := c.ipam.Allocate(ctx, ranUePool(), RangeGnbRan, target, LeaseRoleRan)
-		if err != nil {
-			return nil, err
 		}
 		n2Ip, err := c.ipam.Allocate(ctx, on.pool, RangeGnbN2, target, LeaseRoleN2)
 		if err != nil {
@@ -221,34 +279,67 @@ func (c *composeContext) UpGnbInstance(ctx context.Context, prof *model.GnbProfi
 		}
 		p.N2Ip, p.AmfIp, p.UpfIp = n2Ip.String(), on.AmfIp, on.UpfIp
 		p.HostIp, p.HostInterface = "", ""
-		cnRan = on.Network
-		d.AmfIp, d.HostIp, d.HostInterface = on.AmfIp, "", ""
-		d.N2Ip, d.RanIp, d.CoreNetwork = p.N2Ip, ranIp.String(), on.CoreNetwork
+		nets = append(nets, gnbNet{"cn-ran", on.Network, p.N2Ip})
+		d.AmfIp, d.N2Ip, d.ApiIp, d.CoreNetwork = on.AmfIp, p.N2Ip, p.N2Ip, on.CoreNetwork
 	}
+	nets = append(nets, gnbNet{"ran-ue", RanUeNetwork, d.RanIp})
 
-	if err := c.materializeGnbInstance(target, &p, d, cnRan); err != nil {
+	if err := c.materializeGnbInstance(target, &p, d, nets); err != nil {
 		c.removeGnbInstanceDir(target)
+		c.removeMacvlans(ctx, d)
 		return nil, err
 	}
 	project, err := c.loadGnbInstanceProject(ctx, target)
 	if err != nil {
 		c.removeGnbInstanceDir(target)
+		c.removeMacvlans(ctx, d)
 		return nil, err
 	}
 	c.CtxLog.Infof("Deploying %s with profile %q (core %s %s, n2 %s, ran-ue %s)", target, p.Name, p.Core, d.CoreNetwork, d.N2Ip, d.RanIp)
 	if err := c.up(ctx, project); err != nil {
 		c.removeGnbInstanceDir(target)
+		c.removeMacvlans(ctx, d)
 		return nil, err
 	}
 	return d, nil
 }
 
-func (c *composeContext) materializeGnbInstance(target string, p *model.GnbProfile, d *model.GnbDeployment, cnRan string) error {
+// removeMacvlans removes the macvlan networks gNB deployment d joined
+// that no other gNB is on.
+func (c *composeContext) removeMacvlans(ctx context.Context, d *model.GnbDeployment) {
+	if d == nil {
+		return
+	}
+	for _, n := range d.MacvlanNetworks {
+		c.removeMacvlanIfUnused(ctx, n)
+	}
+}
+
+// checkNotHostAddr refuses an address the host itself has: a macvlan
+// address must be another machine's on the LAN.
+var checkNotHostAddr = func(addrs ...netip.Prefix) error {
+	hn, err := localHostNet()
+	if err != nil {
+		return nil
+	}
+	for _, h := range hn.ifaces {
+		for _, a := range h.Addrs {
+			for _, want := range addrs {
+				if a.Addr() == want.Addr() {
+					return fmt.Errorf("%s is the host's own address (on %s); a gNB needs an address of its own", want.Addr(), h.Name)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (c *composeContext) materializeGnbInstance(target string, p *model.GnbProfile, d *model.GnbDeployment, nets []gnbNet) error {
 	cfg, err := RenderGnbConfig(p, d.RanIp)
 	if err != nil {
 		return fmt.Errorf("failed to render gnb config: %v", err)
 	}
-	compose, err := renderGnbCompose(target, p, d.RanIp, cnRan)
+	compose, err := renderGnbCompose(target, nets)
 	if err != nil {
 		return fmt.Errorf("failed to render gnb compose file: %v", err)
 	}
@@ -294,12 +385,21 @@ func (c *composeContext) DownGnbInstance(ctx context.Context, profileID string) 
 	if project, err := c.loadGnbInstanceProject(ctx, target); err == nil {
 		opts.Project = project
 	}
+	d := c.GnbInstanceDeployment(profileID)
 	c.CtxLog.Infof("Stopping %s", target)
 	if err := c.service.Down(ctx, gnbInstanceProjectName(target), opts); err != nil {
 		return err
 	}
 	c.removeGnbInstanceDir(target)
+	c.removeMacvlans(ctx, d)
 	return nil
+}
+
+func addrOrEmpty(p netip.Prefix) string {
+	if !p.IsValid() {
+		return ""
+	}
+	return p.Addr().String()
 }
 
 // ListGnbInstances is the profile IDs of the deployed profile gNBs.

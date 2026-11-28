@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CoreNetwork, HostInterface } from '../../api'
-import { api } from '../../apiClient'
+import { api, extractErrorMessage } from '../../apiClient'
 import { Button } from '../LabUi'
 import { ps } from '../profiles/parts'
 
@@ -36,9 +36,15 @@ export default function CoreNetworkForm({ value, takenNames, onSave }: Props) {
   const { t: tc } = useTranslation()
   const [draft, setDraft] = useState<CoreNetwork>(value)
   const [saving, setSaving] = useState(false)
+  // the host's interfaces; why they could not be read, if not
   const [hosts, setHosts] = useState<HostInterface[]>([])
+  const [hostsError, setHostsError] = useState<string | null>(null)
   useEffect(() => { setDraft(value) }, [value])
-  useEffect(() => { api.hostInterfaceList().then((r) => setHosts(r.data)).catch(() => {}) }, [])
+  useEffect(() => {
+    api.hostInterfaceList()
+      .then((r) => { setHosts(r.data); setHostsError(null) })
+      .catch((err) => setHostsError(extractErrorMessage(err, t('form.ifaceLoadFailed'))))
+  }, [t])
 
   const set = (patch: Partial<CoreNetwork>) => setDraft((d) => ({ ...d, ...patch }))
   const setDn = (i: number, patch: Partial<CoreNetwork['dns'][number]>) => set({ dns: draft.dns.map((d, j) => (j === i ? { ...d, ...patch } : d)) })
@@ -144,13 +150,24 @@ export default function CoreNetworkForm({ value, takenNames, onSave }: Props) {
     )
   }
 
-  const ifaceField = (key: 'n2Interface' | 'n3Interface', label: string) => (
-    <div className={ps.field}>
-      <label htmlFor={`core-${key}`}>{label}</label>
-      <input id={`core-${key}`} className={ps.input} list="core-host-ifaces" placeholder={t('form.optional')} value={draft[key] ?? ''} onChange={(e) => set({ [key]: e.target.value })} />
-      <span className={ps.fieldHint}>{t('form.ifaceHint')}</span>
-    </div>
-  )
+  // the host interface that reaches the core's AMF (N2) / UPF (N3): gNBs
+  // on this core use it to dial the N2 / N3 IP. Picked from the host's own
+  // interfaces by name (a saved one that is gone stays listed, marked).
+  const ifaceField = (key: 'n2Interface' | 'n3Interface', label: string) => {
+    const cur = draft[key] ?? ''
+    const known = hosts.some((h) => h.name === cur)
+    return (
+      <div className={ps.field}>
+        <label htmlFor={`core-${key}`}>{label}</label>
+        <select id={`core-${key}`} className={ps.input} value={cur} onChange={(e) => set({ [key]: e.target.value })}>
+          <option value="">{t('form.ifaceNone')}</option>
+          {cur && !known && <option value={cur}>{t('form.ifaceGone', { name: cur })}</option>}
+          {hosts.map((h) => <option key={h.name} value={h.name}>{h.name}</option>)}
+        </select>
+        <span className={ps.fieldHint}>{hostsError ?? t(key === 'n2Interface' ? 'form.n2IfaceHint' : 'form.n3IfaceHint')}</span>
+      </div>
+    )
+  }
 
   return (
     <div className={ps.panel}>
@@ -159,9 +176,6 @@ export default function CoreNetworkForm({ value, takenNames, onSave }: Props) {
         {!isNew && dirty && <Button small onClick={() => setDraft(value)}>{tc('action.discard')}</Button>}
         <Button kind="primary" small busy={saving} disabled={count > 0 || (!dirty && !isNew)} title={count ? t('form.fixFirst') : undefined} onClick={save}>{isNew ? t('form.addNetwork') : tc('action.save')}</Button>
       </div>
-      <datalist id="core-host-ifaces">
-        {hosts.map((h) => <option key={h.name} value={h.name}>{h.addresses.join(', ')}</option>)}
-      </datalist>
       <div className={ps.section}>
         {isNew && <p className={ps.banner}>{t('form.externalBanner')}</p>}
         <div className={ps.grid}>

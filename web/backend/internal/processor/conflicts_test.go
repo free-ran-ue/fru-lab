@@ -21,7 +21,7 @@ func TestGnbConflicts(t *testing.T) {
 	b := validLabGnb()
 	b.ID, b.Name, b.GnbID, b.N2Ip = "bbbbbbbbbbbb", "Lab gNB-2", "000315", "10.0.1.21"
 	ext := validLabGnb()
-	ext.ID, ext.Name, ext.Core, ext.N2Ip, ext.GnbID, ext.HostIp = "cccccccccccc", "ext", model.GnbCoreExternal, "", "00aaaa", "192.168.1.5"
+	ext.ID, ext.Name, ext.Core, ext.N2Ip, ext.GnbID, ext.LocalN2Ip = "cccccccccccc", "ext", model.GnbCoreExternal, "", "00aaaa", "192.168.1.5/24"
 	saved := []model.GnbProfile{a, b, ext}
 
 	// a new profile copying a: every unique field collides
@@ -55,13 +55,19 @@ func TestGnbConflicts(t *testing.T) {
 		t.Errorf("gnbId case: %+v", c)
 	}
 
-	// an external profile's host IP collides only with external profiles,
-	// and the lab N2 IP of another profile does not matter to it
+	// an external profile's own N2 / N3 address collides only with
+	// external profiles' (N2 or N3, whatever the prefix length), and the
+	// lab N2 IP of another profile does not matter to it
 	p = ext
-	p.ID, p.Name, p.GnbID = "", "ext2", "00bbbb"
+	p.ID, p.Name, p.GnbID, p.LocalN2Ip = "", "ext2", "00bbbb", "192.168.1.5/22"
 	got = byField(gnbConflicts(&p, saved))
-	if _, ok := got["hostIp"]; !ok || len(got) != 1 {
-		t.Errorf("external: %+v", got)
+	if _, ok := got["localN2Ip"]; !ok || len(got) != 1 {
+		t.Errorf("external N2: %+v", got)
+	}
+	p.LocalN2Ip, p.LocalN3Ip = "192.168.1.6/24", "192.168.1.5/24"
+	got = byField(gnbConflicts(&p, saved))
+	if _, ok := got["localN3Ip"]; !ok || len(got) != 1 {
+		t.Errorf("external N3: %+v", got)
 	}
 }
 

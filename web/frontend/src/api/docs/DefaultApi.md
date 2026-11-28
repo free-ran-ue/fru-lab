@@ -1669,7 +1669,7 @@ const { status, data } = await apiInstance.handoverConfigSet(
 # **hostInterfaceList**
 > Array<HostInterface> hostInterfaceList()
 
-The interfaces with an IPv4 address an external-core gNB can listen on (loopback and Docker\'s own bridges and veths are left out).
+The host\'s interfaces with an IPv4 address an external-core gNB (which runs on the host network) can listen on and an external core is reached through; loopback and Docker\'s own bridges and veths are left out. fru-lab reads its own interfaces, so in a container it runs on the host network (docker/docker-compose.yaml).
 
 ### Example
 

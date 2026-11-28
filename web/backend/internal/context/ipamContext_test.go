@@ -51,9 +51,9 @@ func poolIDs(plan []IpamPool) []string {
 	return out
 }
 
-// The plan is today's numbers: the lab core's cn-ran / SBI, ran-ue, and
-// each free5gc core's pools from its slot; external cores and bad slots
-// have none.
+// The plan is today's numbers: the lab core's cn-ran / SBI, ran-ue, each
+// free5gc core's pools from its slot, then each external core's xn pool
+// from its own slot; bad slots have none.
 func TestIpamPlan(t *testing.T) {
 	plan := ipamPlan([]model.CoreNetwork{
 		{ID: "bbbbbbbbbbbb", Name: "third", Kind: model.CoreKindFree5gc, Slot: 3},
@@ -61,9 +61,15 @@ func TestIpamPlan(t *testing.T) {
 		{ID: "cccccccccccc", Name: "ext", Kind: model.CoreKindExternal, Slot: 4},
 		{ID: "dddddddddddd", Name: "bad", Kind: model.CoreKindFree5gc, Slot: 10},
 	})
-	want := []string{"cn-ran", "sbi", "ran-ue", "cn-ran-abcdefabcdef", "sbi-abcdefabcdef", "cn-ran-bbbbbbbbbbbb", "sbi-bbbbbbbbbbbb"}
+	want := []string{"cn-ran", "sbi", "ran-ue", "cn-ran-abcdefabcdef", "sbi-abcdefabcdef", "cn-ran-bbbbbbbbbbbb", "sbi-bbbbbbbbbbbb", "xn-cccccccccccc"}
 	if got := poolIDs(plan); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("pools %v", got)
+	}
+	if xn := plan[7]; xn.Network != "frulab-xn-4" || xn.Subnet.String() != "10.0.134.0/24" || xn.BridgeName != "docker-xn4" || !xn.managed {
+		t.Fatalf("xn pool %+v", xn)
+	}
+	if r, ok := plan[7].Range(RangeGnbXn); !ok || r.First.String() != "10.0.134.20" || r.Last.String() != "10.0.134.254" {
+		t.Fatalf("xn range %+v", r)
 	}
 	for _, tc := range []struct {
 		pool                    IpamPool

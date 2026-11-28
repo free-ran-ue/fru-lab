@@ -174,7 +174,7 @@ const overview = {
     gnbsOnIt: 'gNBs on it',
     outsideCore: 'core network outside the lab',
     externalSub: 'a 5G core outside the lab',
-    gnbHostIp: 'gNB host IP',
+    gnbHostIp: 'gNB N2 addresses',
     labCore: 'the lab 5G core',
     free5gcNf: 'free5GC network function',
     noneRunning: 'none is running',

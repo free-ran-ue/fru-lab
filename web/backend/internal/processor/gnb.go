@@ -5,8 +5,8 @@ import (
 	flctx "backend/internal/context"
 	"backend/model"
 	"context"
+	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -30,8 +30,37 @@ type runningGnb struct {
 	Sd          string
 	GnbID       string
 	N2Ip        string
-	HostIp      string
-	RanIp       string
+	// external core: its own N3 address when it differs from N2
+	N3Ip  string
+	RanIp string
+	// where its API and Xn listen (see apiIpOf)
+	ApiIp string
+}
+
+// coreWithSlot is saved core network id; an external one saved before
+// external cores had slots gets its slot now (and is saved with it).
+func (p *Processor) coreWithSlot(id string) (*model.CoreNetwork, error) {
+	n, err := p.FlContext.GetCoreNetwork(id)
+	if err != nil || n == nil || n.IsFree5gc() || n.Slot >= 1 {
+		return n, err
+	}
+	others, err := p.FlContext.ListCoreNetworks()
+	if err != nil {
+		return nil, err
+	}
+	if detail := assignExternalSlot(n, nil, others); detail != nil {
+		return nil, errors.New(detail.Detail)
+	}
+	return n, p.FlContext.SaveCoreNetwork(n)
+}
+
+// apiIpOf is where gNB deployment d's API and Xn listen: recorded, else
+// (a gNB deployed before that was) its N2 address.
+func apiIpOf(d *model.GnbDeployment) string {
+	if d.ApiIp != "" {
+		return d.ApiIp
+	}
+	return d.N2Ip
 }
 
 // runningGnbs are the profile gNBs (by profile ID) that run now.
@@ -54,7 +83,7 @@ func (p *Processor) runningGnbs(ctx context.Context) ([]runningGnb, error) {
 		if running {
 			out = append(out, runningGnb{
 				Target: target, ProfileName: d.ProfileName, Core: d.Core, CoreNetwork: d.CoreNetwork, Sd: d.Sd,
-				GnbID: d.GnbID, N2Ip: d.N2Ip, HostIp: d.HostIp, RanIp: d.RanIp,
+				GnbID: d.GnbID, N2Ip: d.N2Ip, N3Ip: d.N3Ip, RanIp: d.RanIp, ApiIp: apiIpOf(d),
 			})
 		}
 	}
@@ -101,8 +130,12 @@ func gnbDeployConflicts(prof *model.GnbProfile, gnbs []runningGnb) []string {
 		if g.GnbID != "" && strings.EqualFold(g.GnbID, prof.GnbID) {
 			out = append(out, fmt.Sprintf("gNB ID %s is used by running gNB %s (%s)", prof.GnbID, g.Target, g.ProfileName))
 		}
-		if prof.Core == model.GnbCoreExternal && g.Core == model.GnbCoreExternal && g.HostIp == prof.HostIp {
-			out = append(out, fmt.Sprintf("host address %s is used by running gNB %s (%s)", prof.HostIp, g.Target, g.ProfileName))
+		if prof.Core == model.GnbCoreExternal && g.Core == model.GnbCoreExternal {
+			for _, a := range localAddrs(prof) {
+				if a == g.N2Ip || (g.N3Ip != "" && a == g.N3Ip) {
+					out = append(out, fmt.Sprintf("address %s is used by running gNB %s (%s)", a, g.Target, g.ProfileName))
+				}
+			}
 		}
 	}
 	return out
@@ -110,25 +143,6 @@ func gnbDeployConflicts(prof *model.GnbProfile, gnbs []runningGnb) []string {
 
 func conflict(format string, args ...any) *model.ErrorDetail {
 	return &model.ErrorDetail{HttpStatus: http.StatusConflict, Detail: fmt.Sprintf(format, args...)}
-}
-
-// checkHostAddress checks that ip is an IPv4 address of host interface
-// name.
-func checkHostAddress(name, ip string) *model.ErrorDetail {
-	iface, err := net.InterfaceByName(name)
-	if err != nil {
-		return conflict("Host interface %s does not exist on this host", name)
-	}
-	addrs, err := iface.Addrs()
-	if err != nil {
-		return internal(err)
-	}
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.String() == ip {
-			return nil
-		}
-	}
-	return conflict("%s is not an address of host interface %s", ip, name)
 }
 
 // gnbPlacement is where a gNB deploy goes.
@@ -165,10 +179,9 @@ func resolveGnbCore(prof *model.GnbProfile, core string, lookup func(string) (*m
 		core = prof.CoreNetwork
 	}
 	if core == "" && prof.Core == model.GnbCoreExternal {
-		if detail := normalizeGnbProfile(prof); detail != nil {
-			return nil, undeployable(prof, detail)
-		}
-		return &gnbPlacement{}, nil
+		// an external core typed into the profile (before core network
+		// records): it has no xn network for the gNB's API / Xn
+		return nil, conflict("gNB profile %s dials an external core given by address; pick a saved external core network (Core Network → + Add network) in the profile", prof.Name)
 	}
 	if core == "" || core == model.GnbCoreLab {
 		prof.Core, prof.CoreNetwork = model.GnbCoreLab, ""
@@ -200,10 +213,14 @@ func resolveGnbCore(prof *model.GnbProfile, core string, lookup func(string) (*m
 	if prof.HostInterface == "" {
 		return nil, conflict("core network %s has no N2 interface: set the host interface that reaches its AMF on Core Network", n.Name)
 	}
-	if prof.HostIp == "" {
-		return nil, conflict("gNB profile %s has no host IP: type a host IP of %s into gNB profile %s", prof.Name, prof.HostInterface, prof.Name)
+	if prof.LocalN2Ip == "" {
+		return nil, conflict("gNB profile %s has no N2 address: type the gNB's own N2 address into gNB profile %s", prof.Name, prof.Name)
 	}
-	return &gnbPlacement{coreNetwork: n}, nil
+	if n.Slot < 1 || n.Slot > flctx.MaxExternalSlot {
+		return nil, conflict("core network %s has no slot yet; save it again on Core Network", n.Name)
+	}
+	xn := flctx.ExternalXnOf(n.ID, n.Slot)
+	return &gnbPlacement{coreNetwork: n, cnRan: &xn}, nil
 }
 
 // DeployGnbProfileUp deploys the gNB of gNB profile profileID, on the
@@ -219,7 +236,7 @@ func (p *Processor) DeployGnbProfileUp(ctx context.Context, profileID, core stri
 	if prof == nil {
 		return nil, notFound("gNB profile", profileID)
 	}
-	placement, detail := resolveGnbCore(prof, core, p.FlContext.GetCoreNetwork)
+	placement, detail := resolveGnbCore(prof, core, p.coreWithSlot)
 	if detail != nil {
 		return nil, detail
 	}
@@ -234,15 +251,12 @@ func (p *Processor) DeployGnbProfileUp(ctx context.Context, profileID, core stri
 		return nil, conflict("gNB %s (%s) is already running; stop it first", prof.Name, target)
 	}
 
-	if placement.cnRan == nil {
-		if detail := checkHostAddress(prof.HostInterface, prof.HostIp); detail != nil {
-			if placement.coreNetwork != nil && detail.HttpStatus == http.StatusConflict {
-				detail.Detail += fmt.Sprintf("; type a host IP of %s into gNB profile %s", prof.HostInterface, prof.Name)
-			}
+	// a core fru-lab deploys must run first (an external core's gNB
+	// addresses are checked by UpGnbInstance)
+	if placement.coreTarget != "" {
+		if detail := p.requireCoreRunning(ctx, placement, prof.Name); detail != nil {
 			return nil, detail
 		}
-	} else if detail := p.requireCoreRunning(ctx, placement, prof.Name); detail != nil {
-		return nil, detail
 	}
 	gnbs, err := p.runningGnbs(ctx)
 	if err != nil {
@@ -392,45 +406,25 @@ func (p *Processor) ueRunning(ctx context.Context, instance string) (bool, error
 	return false, nil
 }
 
-// usableHostInterface tells whether an external-core gNB may listen on
-// host interface name: up, not loopback, not one of Docker's.
-func usableHostInterface(name string, flags net.Flags) bool {
-	if flags&net.FlagUp == 0 || flags&net.FlagLoopback != 0 {
-		return false
-	}
-	for _, prefix := range []string{"docker", "br-", "veth"} {
-		if strings.HasPrefix(name, prefix) {
-			return false
-		}
-	}
-	return true
-}
-
-// HostInterfaces lists the host interfaces with an IPv4 address an
-// external-core gNB can listen on.
+// HostInterfaces lists the host's interfaces with an IPv4 address an
+// external-core gNB can listen on (see context.HostInterfaces).
 func (p *Processor) HostInterfaces() ([]model.HostInterface, *model.ErrorDetail) {
-	ifaces, err := net.Interfaces()
+	list, err := flctx.HostInterfaces()
 	if err != nil {
 		return nil, internal(err)
 	}
-	out := make([]model.HostInterface, 0, len(ifaces))
-	for _, iface := range ifaces {
-		if !usableHostInterface(iface.Name, iface.Flags) {
-			continue
-		}
-		addrs, err := iface.Addrs()
-		if err != nil {
-			continue
-		}
-		v4 := make([]string, 0, len(addrs))
-		for _, a := range addrs {
-			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
-				v4 = append(v4, n.IP.String())
-			}
-		}
-		if len(v4) > 0 {
-			out = append(out, model.HostInterface{Name: iface.Name, Addresses: v4})
-		}
+	return list, nil
+}
+
+// localAddrs are an external-core gNB profile's own N2 and N3 addresses
+// (one when they are the same).
+func localAddrs(prof *model.GnbProfile) []string {
+	var out []string
+	if n2, _, ok := prof.LocalN2(); ok {
+		out = append(out, n2.Addr().String())
 	}
-	return out, nil
+	if n3, _, ok := prof.LocalN3(); ok && (len(out) == 0 || n3.Addr().String() != out[0]) {
+		out = append(out, n3.Addr().String())
+	}
+	return out
 }

@@ -17,9 +17,9 @@ fru-lab is a GUI-driven 5G lab: from the browser it deploys free5GC cores and fr
 ## Rules
 
 - **API first.** Every REST endpoint lives in `web/openapi.yaml`. Change the YAML, run `make openapi`, then use the generated client (`api` from `src/apiClient.ts`; `webconsoleClient()` from `src/webconsoleApiClient.ts`). Never hand-write `fetch` / `axios` calls to REST paths. Only the WebSocket streams (`/api/stream/logs`, terminals) are built by hand, because the generator can't produce them.
-- **Don't run a second fru-lab against the Docker daemon a real lab uses.** Every instance controls the same compose projects and networks (`frulab-*`). Stopping one with Ctrl+C / SIGTERM tears down every lab container and network on the host, whichever instance deployed them. Use SIGKILL to stop an instance without the teardown.
+- **Don't run a second fru-lab against the Docker daemon a real lab uses.** Every instance controls the same compose projects and networks (`frulab-*`). Stopping one with Ctrl+C / SIGTERM tears down every lab container and network on the host, whichever instance deployed them; so does one that fails to start (e.g. port 8888 already taken) when it exits. Use SIGKILL to stop an instance without the teardown.
 - **Import free-ran-ue, don't re-write it.** gNB / UE configs are free-ran-ue's own structs (`github.com/free-ran-ue/free-ran-ue/v2/model`) written with `util.SaveToYaml` (`internal/context/freeRanUeConfig.go`); calls to a gNB's API use its `constant.API_REQUEST_*` paths, `console/model` request/response types and `util.SendHttpRequest`, the way its console does. Bump the version in `go.mod` and let the build show what changed.
-- **Verify with builds and unit tests.** UI changes are checked by a person running the app. Screenshots (e.g. for the Guide) only when asked: the dev machine has no GUI, so use headless Chromium (Playwright), and only when no other fru-lab instance or lab is running.
+- **Verify with builds and unit tests.** UI changes are checked by a person running the app. Screenshots (e.g. for the Guide) only when asked: the dev machine has no GUI, so use headless Chromium (Playwright), and only when no other fru-lab instance or lab is running. The host has no CJK font: give that Chromium one (e.g. Noto Sans TC via a `FONTCONFIG_FILE`) or Chinese renders as boxes.
 - **Commits:** only when asked, and no AI co-author / attribution trailers.
 
 ## Backend (`web/backend`)
@@ -36,7 +36,8 @@ Layers: `internal/api_*.go` (gin handlers, routes) → `internal/processor` (val
   - UE profiles carry a preset gNB (`gnbProfileId`).
   - A deploy request can override either preset (`core`, or `gnb` / `"auto"`).
 - **Core networks** (`/api/core-networks`):
-  - Kind `external`: enable/disable; the user gives the N2/N3 IP and interface. A gNB on it listens on the core's N2 interface, at a host IP typed into the gNB profile.
+  - Kind `external`: enable/disable; the user gives the N2/N3 IP and picks the host interface that reaches it. `GET /api/host/interfaces` lists the host's interfaces (`internal/context/hostNetwork.go`), and IPAM's overlap check reads the host's networks; fru-lab reads its own, so the container deployment (`docker/docker-compose.yaml`) runs it with `network_mode: host` (which also lets it reach every lab container, e.g. a gNB's API for handovers). It gets an external slot (1–90, its own numbering, assigned on save or on its first gNB deploy) for its xn network.
+  - A gNB on an external core (`UpGnbInstance`, `internal/context/macvlan.go`): only N2 / N3 are the user's. The profile's `localN2Ip` / `localN3Ip` (with prefix length; N3 empty = N2) go on **macvlan** networks over the core's N2 / N3 interfaces (`frulab-mv-<iface>-<subnet>`, one per interface + subnet, gateway = the host's default gateway on that interface when inside the subnet; the gNB has its own MAC there). Its API and Xn are on the core's xn network (IPAM `gnb-xn` range), UEs dial it on ran-ue like any gNB. The host's own addresses are refused (a macvlan parent cannot talk to its children; fru-lab uses the xn network). An external core typed into a profile by address (no core record) cannot deploy any more.
   - Kind `free5gc`: fru-lab deploys it and assigns slot 1–9, its addresses, and webconsole port = config port + slot. Its webconsole is proxied at `/api/core-networks/<id>/webconsole/…`.
   - The lab free5GC is not a record; its name `free5GC` is reserved.
 - **IPAM** (`internal/context/ipamPlan.go`, `ipamContext.go`) is the only source of addresses. Never hard-code an IP elsewhere.
@@ -44,7 +45,8 @@ Layers: `internal/api_*.go` (gin handlers, routes) → `internal/processor` (val
     - `cn-ran`: 10.0.1.0/24, the lab core. AMF .3, UPF .5; gNB N2 range .20–.254.
     - `sbi`: 10.0.10.0/24.
     - `ran-ue`: 10.0.2.0/24. Docker gives UEs .2–.127; gNB RAN range .200–.250.
-    - Per core: `cn-ran-<id>` 10.0.(100+slot).0/24 and `sbi-<id>` 10.0.(110+slot).0/24.
+    - Per free5GC core: `cn-ran-<id>` 10.0.(100+slot).0/24 and `sbi-<id>` 10.0.(110+slot).0/24.
+    - Per external core: `xn-<id>` (`frulab-xn-<slot>`) 10.0.(130+slot).0/24, its gNBs' API / Xn (`gnb-xn` .20–.254).
   - Leases are kept in bbolt, so a redeployed gNB gets its addresses back. They are released when its profile or core is deleted.
   - Reconcile against Docker only warns; it never drops leases. A network that would overlap a non-fru-lab network or route is refused.
   - `GET /api/ipam` exposes it all, shown on the Addresses page.
@@ -75,7 +77,7 @@ React 19 + Vite + CSS Modules. One shared state: `lab/useLab.ts` via `LabContext
   - Core Network: list, then free5GC (with a Subscribers tab), then one page per core.
   - free-ran: gNBs.
   - free-ue: UEs.
-  - Tools: Images, Addresses, Guide (`page/guide/GuidePage.tsx`: the user manual, written for a complete beginner). Its pictures (`page/guide/img/*.webp`) are screenshots of a real running lab with numbered marks, cropped to the part being explained; the `Shot` component explains each mark under the picture. When a feature, a button label or a default changes, update the Guide's text and its screenshots.
+  - Tools: Images, Addresses, Guide (`page/guide/GuidePage.tsx`: the user manual, written for a complete beginner). Its pictures (`page/guide/img/<lang>/*.webp`, one set per language, light theme, 2x) are screenshots of a real running lab with numbered marks, cropped to the part being explained; the `Shot` component explains each mark under the picture. When a feature, a button label or a default changes, update the Guide's text and its screenshots.
 - **Layout pattern for record pages** (gNB, UE, core networks):
   - Left `ItemList`, right detail, in a `Split` (gNB/UE default 6:4, draggable).
   - List actions sit in the shared `workbench/ListToolbar.tsx`:

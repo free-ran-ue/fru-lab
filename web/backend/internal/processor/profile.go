@@ -8,7 +8,6 @@ import (
 	"math"
 	"net"
 	"net/http"
-	"net/netip"
 	"regexp"
 	"strings"
 )
@@ -106,19 +105,38 @@ func normalizeGnbProfile(p *model.GnbProfile) *model.ErrorDetail {
 			p.UpfPort = 2152
 		}
 		p.HostInterface = strings.TrimSpace(p.HostInterface)
-		p.HostIp = strings.TrimSpace(p.HostIp)
-		// on a saved core network the AMF / UPF come from that core on
-		// deploy and the host interface is the core's N2 one; the host IP
-		// is typed in, and checked against that interface on deploy
+		p.HostN3Interface = strings.TrimSpace(p.HostN3Interface)
+		// a profile from before localN2Ip: its host address is the N2 one
+		if strings.TrimSpace(p.LocalN2Ip) == "" && strings.TrimSpace(p.HostIp) != "" {
+			p.LocalN2Ip = p.HostIp
+		}
+		p.HostIp = ""
+		for _, f := range []struct {
+			name string
+			v    *string
+		}{{"localN2Ip", &p.LocalN2Ip}, {"localN3Ip", &p.LocalN3Ip}} {
+			*f.v = strings.TrimSpace(*f.v)
+			if *f.v == "" {
+				continue
+			}
+			pr, err := model.ParseLocalIp(*f.v)
+			if err != nil {
+				return bad("%s: %v", f.name, err)
+			}
+			// the gNB joins a macvlan network for the address's subnet
+			if pr.Bits() > 30 {
+				return bad("%s needs its prefix length (the subnet it is on), like 192.168.20.10/24", f.name)
+			}
+			*f.v = pr.String()
+		}
+		if p.LocalN3Ip == p.LocalN2Ip {
+			p.LocalN3Ip = ""
+		}
+		// on a saved core network the AMF / UPF and the interfaces come
+		// from that core on deploy; the N2 address may still be empty here
+		// (it is required on deploy)
 		if p.CoreNetwork != "" {
 			p.AmfIp, p.UpfIp = "", ""
-			if p.HostIp != "" {
-				a, err := netip.ParseAddr(p.HostIp)
-				if err != nil || !a.Is4() {
-					return bad("hostIp must be an IPv4 address")
-				}
-				p.HostIp = a.String()
-			}
 			break
 		}
 		for _, f := range []struct{ name, ip string }{{"amfIp", p.AmfIp}, {"upfIp", p.UpfIp}} {
@@ -129,11 +147,9 @@ func normalizeGnbProfile(p *model.GnbProfile) *model.ErrorDetail {
 		if p.HostInterface == "" {
 			return bad("hostInterface is required on an external core")
 		}
-		a, err := netip.ParseAddr(p.HostIp)
-		if err != nil || !a.Is4() {
-			return bad("hostIp must be an IPv4 address of %s", p.HostInterface)
+		if p.LocalN2Ip == "" {
+			return bad("localN2Ip is required on an external core")
 		}
-		p.HostIp = a.String()
 	default:
 		return bad("core must be %q or %q", model.GnbCoreLab, model.GnbCoreExternal)
 	}
@@ -257,6 +273,7 @@ func profileOnCoreNetwork(prof *model.GnbProfile, n *model.CoreNetwork) {
 	}
 	prof.Core = model.GnbCoreExternal
 	prof.HostInterface = n.N2Interface
+	prof.HostN3Interface = n.N3Interface
 }
 
 func (p *Processor) RenderGnbProfile(prof *model.GnbProfile) (*model.ResponseRenderedConfig, *model.ErrorDetail) {
@@ -272,13 +289,14 @@ func (p *Processor) RenderGnbProfile(prof *model.GnbProfile) (*model.ResponseRen
 	// a deployed gNB shows what it runs with; a stopped one the addresses
 	// it keeps leased (it gets them back on deploy)
 	var deployed *model.GnbDeployment
-	var n2Lease, ranLease flctx.IpamLease
-	var hasN2Lease, hasRanLease bool
+	var n2Lease, ranLease, xnLease flctx.IpamLease
+	var hasN2Lease, hasRanLease, hasXnLease bool
 	if reProfileID.MatchString(prof.ID) {
 		deployed = p.FlContext.GnbInstanceDeployment(prof.ID)
 		target := flctx.GnbInstanceTarget(prof.ID)
 		n2Lease, hasN2Lease, _ = p.FlContext.Lookup(target, flctx.LeaseRoleN2)
 		ranLease, hasRanLease, _ = p.FlContext.Lookup(target, flctx.LeaseRoleRan)
+		xnLease, hasXnLease, _ = p.FlContext.Lookup(target, flctx.LeaseRoleXn)
 	}
 	ranIp := flctx.GnbRanIpPreview
 	switch {
@@ -307,8 +325,30 @@ func (p *Processor) RenderGnbProfile(prof *model.GnbProfile) (*model.ResponseRen
 			prof.N2Ip = n2Lease.Addr
 		}
 	case prof.CoreNetwork != "":
-		if n, err := p.FlContext.GetCoreNetwork(prof.CoreNetwork); err == nil && n != nil {
-			prof.AmfIp, prof.UpfIp = n.N2Ip, n.N3Ip
+		n, err := p.FlContext.GetCoreNetwork(prof.CoreNetwork)
+		if err != nil || n == nil {
+			break
+		}
+		prof.AmfIp, prof.UpfIp = n.N2Ip, n.N3Ip
+		// its API / Xn address on the core's xn network: the one it runs
+		// with, the one it keeps leased, else the first it would get (a
+		// core without a slot yet gets one on the first deploy)
+		slot := n.Slot
+		if slot < 1 {
+			if others, err := p.FlContext.ListCoreNetworks(); err == nil {
+				c := *n
+				if assignExternalSlot(&c, nil, others) == nil {
+					slot = c.Slot
+				}
+			}
+		}
+		xn := flctx.ExternalXnOf(n.ID, slot)
+		prof.N2Ip = xn.XnPreview()
+		switch {
+		case deployed != nil && deployed.Core == model.GnbCoreExternal && deployed.CoreNetwork == n.ID && deployed.ApiIp != "":
+			prof.N2Ip = deployed.ApiIp
+		case hasXnLease && xnLease.Pool == xn.PoolID():
+			prof.N2Ip = xnLease.Addr
 		}
 	}
 	yaml, err := flctx.RenderGnbConfig(prof, ranIp)

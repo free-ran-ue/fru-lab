@@ -62,7 +62,7 @@ export default function ExternalCorePage() {
       <Section title={t('gnbsAttached')} aside={<span>{gnbs.length}</span>}>
         {gnbs.length === 0
           ? <p className={ui.empty} style={{ padding: 0 }}>{t('external.noGnbs', { name: core.name })}</p>
-          : <ul className={ui.list}>{gnbs.map((g) => <li key={g.id}><button type="button" onClick={() => navigate('/free-ran')}><Dot status={g.status} />{g.profileName}<span style={{ marginLeft: 'auto' }}>{g.deployment?.hostIp ?? ''}</span></button></li>)}</ul>}
+          : <ul className={ui.list}>{gnbs.map((g) => <li key={g.id}><button type="button" onClick={() => navigate('/free-ran')}><Dot status={g.status} />{g.profileName}<span style={{ marginLeft: 'auto' }}>{g.deployment?.n2Ip || g.deployment?.hostIp || ''}</span></button></li>)}</ul>}
       </Section>
     </>
   )
