@@ -223,9 +223,17 @@ export interface GnbProfile {
      */
     'hostIp'?: string;
     /**
-     * The gNB\'s simulated radio reach in metres - where its signal falls to 1% (100% at the gNB, S(d) = 1 / (1 + 99 (d / radioRange)^2), inverse-square far out, never 0). Left out or 0 is unlimited - 100% everywhere. Only the UI\'s map uses it; the gNB itself is unaffected.
+     * The simulated radio - SS/PBCH block power per resource element in dBm (SIB1 ss-PBCH-BlockPower). RSRP(d) = ssbPower - (20 log10(frequency) - 27.55 + 10 pathLossExponent log10(d)), d in metres (at least 1). Used by the map and the handover radio manager; the gNB itself is unaffected. A profile without a radio gets 18 dBm, 3500 MHz, n 3.
      */
-    'radioRange'?: number;
+    'ssbPower'?: number;
+    /**
+     * The simulated radio - carrier frequency in MHz.
+     */
+    'frequency'?: number;
+    /**
+     * The simulated radio - log-distance path-loss exponent n (2 free space, about 3 urban macro, 3.5-4 dense urban / indoor).
+     */
+    'pathLossExponent'?: number;
     /**
      * A saved core network\'s id - the core this gNB deploys onto when a deploy names none. Kind free5gc - the gNB joins that core\'s cn-ran network (core stays lab, addresses assigned). Kind external - core is external, its N2 / N3 addresses become the AMF / UPF and its n2Interface the host interface; hostIp is typed in.
      */
@@ -240,6 +248,98 @@ export const GnbProfileCoreEnum = {
 } as const;
 
 export type GnbProfileCoreEnum = typeof GnbProfileCoreEnum[keyof typeof GnbProfileCoreEnum];
+
+export interface GnbSignal {
+    'gnb': string;
+    /**
+     * L3-filtered RSRP, dBm
+     */
+    'rsrp': number;
+}
+/**
+ * The measurement configuration (RSRP, TS 38.331) fru-lab runs for every UE.
+ */
+export interface HandoverConfig {
+    /**
+     * fru-lab hands UEs over only when on (off by default)
+     */
+    'enabled': boolean;
+    /**
+     * dBm. Event A2 (serving + hysteresis under it) starts measuring the neighbours and picks a target, the strongest other gNB on the same core and slice; serving - hysteresis over it stops it.
+     */
+    'a2Threshold': number;
+    /**
+     * The event that triggers the handover once measuring
+     */
+    'event': HandoverConfigEventEnum;
+    /**
+     * dB. A3 enters when target - hysteresis > serving + a3Offset.
+     */
+    'a3Offset': number;
+    /**
+     * dBm. A5 enters when serving + hysteresis < a5Threshold1 and target - hysteresis > a5Threshold2.
+     */
+    'a5Threshold1': number;
+    'a5Threshold2': number;
+    /**
+     * dB, for every event
+     */
+    'hysteresis': number;
+    /**
+     * ms the event\'s entering condition must hold before the handover is triggered
+     */
+    'timeToTrigger': HandoverConfigTimeToTriggerEnum;
+    /**
+     * The layer-3 filter\'s k on every RSRP, F = (1 - a) F + a M with a = 1 / 2^(k/4), one step per 200 ms measurement period
+     */
+    'filterCoefficient': HandoverConfigFilterCoefficientEnum;
+}
+
+export const HandoverConfigEventEnum = {
+    A3: 'A3',
+    A5: 'A5',
+} as const;
+
+export type HandoverConfigEventEnum = typeof HandoverConfigEventEnum[keyof typeof HandoverConfigEventEnum];
+export const HandoverConfigTimeToTriggerEnum = {
+    NUMBER_0: 0,
+    NUMBER_40: 40,
+    NUMBER_64: 64,
+    NUMBER_80: 80,
+    NUMBER_100: 100,
+    NUMBER_128: 128,
+    NUMBER_160: 160,
+    NUMBER_256: 256,
+    NUMBER_320: 320,
+    NUMBER_480: 480,
+    NUMBER_512: 512,
+    NUMBER_640: 640,
+    NUMBER_1024: 1024,
+    NUMBER_1280: 1280,
+    NUMBER_2560: 2560,
+    NUMBER_5120: 5120,
+} as const;
+
+export type HandoverConfigTimeToTriggerEnum = typeof HandoverConfigTimeToTriggerEnum[keyof typeof HandoverConfigTimeToTriggerEnum];
+export const HandoverConfigFilterCoefficientEnum = {
+    NUMBER_0: 0,
+    NUMBER_1: 1,
+    NUMBER_2: 2,
+    NUMBER_3: 3,
+    NUMBER_4: 4,
+    NUMBER_5: 5,
+    NUMBER_6: 6,
+    NUMBER_7: 7,
+    NUMBER_8: 8,
+    NUMBER_9: 9,
+    NUMBER_11: 11,
+    NUMBER_13: 13,
+    NUMBER_15: 15,
+    NUMBER_17: 17,
+    NUMBER_19: 19,
+} as const;
+
+export type HandoverConfigFilterCoefficientEnum = typeof HandoverConfigFilterCoefficientEnum[keyof typeof HandoverConfigFilterCoefficientEnum];
 
 export interface HostInterface {
     'name': string;
@@ -349,6 +449,51 @@ export interface ProfileConflict {
      */
     'suggestion'?: string;
 }
+export interface RadioEvent {
+    'id': number;
+    't': string;
+    /**
+     * The UE instance it is about; empty for the handover switch itself
+     */
+    'ue': string;
+    'level': RadioEventLevelEnum;
+    'text': string;
+}
+
+export const RadioEventLevelEnum = {
+    Ok: 'ok',
+    Info: 'info',
+    Warn: 'warn',
+    Error: 'error',
+} as const;
+
+export type RadioEventLevelEnum = typeof RadioEventLevelEnum[keyof typeof RadioEventLevelEnum];
+
+export interface RadioPoint {
+    /**
+     * metres
+     */
+    'x': number;
+    /**
+     * metres
+     */
+    'y': number;
+}
+export interface RadioPositions {
+    /**
+     * By UE instance (imsi-...)
+     */
+    'ues': { [key: string]: RadioPoint; };
+    /**
+     * By gNB target (gnb-<profileId>)
+     */
+    'gnbs': { [key: string]: RadioPoint; };
+}
+export interface RadioState {
+    'config': HandoverConfig;
+    'ues': Array<UeRadioState>;
+    'events': Array<RadioEvent>;
+}
 export interface RenderedConfig {
     'yaml': string;
 }
@@ -395,6 +540,47 @@ export interface UeProfile {
     'gnbProfileId'?: string;
     'updatedAt'?: string;
 }
+export interface UeRadioState {
+    'ue': string;
+    /**
+     * unplaced (no position, or its gNB is down or not on the map), connected (A2 not entered), measuring (A2 entered, a target picked), handover (triggered, running)
+     */
+    'state': UeRadioStateStateEnum;
+    /**
+     * The gNB target it is attached to
+     */
+    'serving'?: string;
+    /**
+     * The serving cell\'s L3-filtered RSRP, dBm
+     */
+    'rsrp': number;
+    /**
+     * The target gNB while measuring or handing over
+     */
+    'target'?: string;
+    /**
+     * dBm
+     */
+    'targetRsrp'?: number;
+    /**
+     * Since when the handover event\'s entering condition holds (time-to-trigger running)
+     */
+    'enteringSince'?: string;
+    /**
+     * The other gNBs on the serving core and slice, strongest first
+     */
+    'neighbours'?: Array<GnbSignal>;
+}
+
+export const UeRadioStateStateEnum = {
+    Unplaced: 'unplaced',
+    Connected: 'connected',
+    Measuring: 'measuring',
+    Handover: 'handover',
+} as const;
+
+export type UeRadioStateStateEnum = typeof UeRadioStateStateEnum[keyof typeof UeRadioStateStateEnum];
+
 
 /**
  * DefaultApi - axios parameter creator
@@ -1505,6 +1691,79 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             };
         },
         /**
+         * 
+         * @summary The handover config
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        handoverConfigGet: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/api/radio/handover`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @summary Turn handover on or off and set its measurement configuration
+         * @param {HandoverConfig} handoverConfig 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        handoverConfigSet: async (handoverConfig: HandoverConfig, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'handoverConfig' is not null or undefined
+            assertParamExists('handoverConfigSet', 'handoverConfig', handoverConfig)
+            const localVarPath = `/api/radio/handover`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(handoverConfig, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * The interfaces with an IPv4 address an external-core gNB can listen on (loopback and Docker\'s own bridges and veths are left out).
          * @summary List the host\'s network interfaces
          * @param {*} [options] Override http request option.
@@ -1736,6 +1995,79 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
 
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Replaces the positions (in metres) the radio is computed from, used from the next measurement period; the map sends them while points are dragged.
+         * @summary Tell fru-lab where the map has every UE and gNB
+         * @param {RadioPositions} radioPositions 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        radioPositionsSet: async (radioPositions: RadioPositions, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'radioPositions' is not null or undefined
+            assertParamExists('radioPositionsSet', 'radioPositions', radioPositions)
+            const localVarPath = `/api/radio/positions`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(radioPositions, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * fru-lab computes each UE\'s RSRP of every gNB from where the Overview map has it (see /api/radio/positions; log-distance path loss, see GnbProfile.ssbPower), L3-filters it every 200 ms and, with handover on, runs events A2 and A3 / A5 to hand UEs over between gNBs of the same core. Returns every placed UE\'s radio state and the latest radio events, oldest first.
+         * @summary The simulated radio of every placed UE and the radio events
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        radioState: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/api/radio`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication bearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Accept'] = 'application/json';
 
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
@@ -2403,6 +2735,31 @@ export const DefaultApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * 
+         * @summary The handover config
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async handoverConfigGet(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<HandoverConfig>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.handoverConfigGet(options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.handoverConfigGet']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @summary Turn handover on or off and set its measurement configuration
+         * @param {HandoverConfig} handoverConfig 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async handoverConfigSet(handoverConfig: HandoverConfig, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<HandoverConfig>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.handoverConfigSet(handoverConfig, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.handoverConfigSet']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * The interfaces with an IPv4 address an external-core gNB can listen on (loopback and Docker\'s own bridges and veths are left out).
          * @summary List the host\'s network interfaces
          * @param {*} [options] Override http request option.
@@ -2487,6 +2844,31 @@ export const DefaultApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.logout(options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.logout']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * Replaces the positions (in metres) the radio is computed from, used from the next measurement period; the map sends them while points are dragged.
+         * @summary Tell fru-lab where the map has every UE and gNB
+         * @param {RadioPositions} radioPositions 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async radioPositionsSet(radioPositions: RadioPositions, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<RadioState>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.radioPositionsSet(radioPositions, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.radioPositionsSet']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * fru-lab computes each UE\'s RSRP of every gNB from where the Overview map has it (see /api/radio/positions; log-distance path loss, see GnbProfile.ssbPower), L3-filters it every 200 ms and, with handover on, runs events A2 and A3 / A5 to hand UEs over between gNBs of the same core. Returns every placed UE\'s radio state and the latest radio events, oldest first.
+         * @summary The simulated radio of every placed UE and the radio events
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async radioState(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<RadioState>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.radioState(options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.radioState']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
@@ -2879,6 +3261,25 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
             return localVarFp.gnbProfileUpdate(id, gnbProfile, options).then((request) => request(axios, basePath));
         },
         /**
+         * 
+         * @summary The handover config
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        handoverConfigGet(options?: RawAxiosRequestConfig): AxiosPromise<HandoverConfig> {
+            return localVarFp.handoverConfigGet(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @summary Turn handover on or off and set its measurement configuration
+         * @param {HandoverConfig} handoverConfig 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        handoverConfigSet(handoverConfig: HandoverConfig, options?: RawAxiosRequestConfig): AxiosPromise<HandoverConfig> {
+            return localVarFp.handoverConfigSet(handoverConfig, options).then((request) => request(axios, basePath));
+        },
+        /**
          * The interfaces with an IPv4 address an external-core gNB can listen on (loopback and Docker\'s own bridges and veths are left out).
          * @summary List the host\'s network interfaces
          * @param {*} [options] Override http request option.
@@ -2943,6 +3344,25 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          */
         logout(options?: RawAxiosRequestConfig): AxiosPromise<void> {
             return localVarFp.logout(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Replaces the positions (in metres) the radio is computed from, used from the next measurement period; the map sends them while points are dragged.
+         * @summary Tell fru-lab where the map has every UE and gNB
+         * @param {RadioPositions} radioPositions 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        radioPositionsSet(radioPositions: RadioPositions, options?: RawAxiosRequestConfig): AxiosPromise<RadioState> {
+            return localVarFp.radioPositionsSet(radioPositions, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * fru-lab computes each UE\'s RSRP of every gNB from where the Overview map has it (see /api/radio/positions; log-distance path loss, see GnbProfile.ssbPower), L3-filters it every 200 ms and, with handover on, runs events A2 and A3 / A5 to hand UEs over between gNBs of the same core. Returns every placed UE\'s radio state and the latest radio events, oldest first.
+         * @summary The simulated radio of every placed UE and the radio events
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        radioState(options?: RawAxiosRequestConfig): AxiosPromise<RadioState> {
+            return localVarFp.radioState(options).then((request) => request(axios, basePath));
         },
         /**
          * Copies the source profile count times; the fields that must be unique count up to the next free value (MSIN). Names get a -2, -3, ... suffix.
@@ -3340,6 +3760,27 @@ export class DefaultApi extends BaseAPI {
     }
 
     /**
+     * 
+     * @summary The handover config
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public handoverConfigGet(options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).handoverConfigGet(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @summary Turn handover on or off and set its measurement configuration
+     * @param {HandoverConfig} handoverConfig 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public handoverConfigSet(handoverConfig: HandoverConfig, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).handoverConfigSet(handoverConfig, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
      * The interfaces with an IPv4 address an external-core gNB can listen on (loopback and Docker\'s own bridges and veths are left out).
      * @summary List the host\'s network interfaces
      * @param {*} [options] Override http request option.
@@ -3410,6 +3851,27 @@ export class DefaultApi extends BaseAPI {
      */
     public logout(options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).logout(options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Replaces the positions (in metres) the radio is computed from, used from the next measurement period; the map sends them while points are dragged.
+     * @summary Tell fru-lab where the map has every UE and gNB
+     * @param {RadioPositions} radioPositions 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public radioPositionsSet(radioPositions: RadioPositions, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).radioPositionsSet(radioPositions, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * fru-lab computes each UE\'s RSRP of every gNB from where the Overview map has it (see /api/radio/positions; log-distance path loss, see GnbProfile.ssbPower), L3-filters it every 200 ms and, with handover on, runs events A2 and A3 / A5 to hand UEs over between gNBs of the same core. Returns every placed UE\'s radio state and the latest radio events, oldest first.
+     * @summary The simulated radio of every placed UE and the radio events
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public radioState(options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).radioState(options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

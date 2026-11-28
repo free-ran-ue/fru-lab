@@ -223,18 +223,24 @@ func TestNormalizeGnbOnSavedCore(t *testing.T) {
 	}
 }
 
-func TestNormalizeGnbRadioRange(t *testing.T) {
-	base := func(r float64) *model.GnbProfile {
-		return &model.GnbProfile{Name: "g", GnbID: "000314", Mcc: "208", Mnc: "93", Tac: "000001", Sst: "1", Core: model.GnbCoreLab, RadioRange: r}
+func TestNormalizeGnbRadio(t *testing.T) {
+	base := func(r model.GnbRadio) *model.GnbProfile {
+		return &model.GnbProfile{Name: "g", GnbID: "000314", Mcc: "208", Mnc: "93", Tac: "000001", Sst: "1", Core: model.GnbCoreLab,
+			SsbPower: r.SsbPower, Frequency: r.Frequency, PathLossExponent: r.PathLossExponent}
 	}
-	for _, r := range []float64{0, 1, 500, 1e6} {
+	// none given (a profile from before the radio): the default one
+	p := base(model.GnbRadio{})
+	if d := normalizeGnbProfile(p); d != nil || model.RadioOf(p) != model.DefaultGnbRadio() {
+		t.Errorf("no radio: %v %+v", d, model.RadioOf(p))
+	}
+	for _, r := range []model.GnbRadio{{SsbPower: -60, Frequency: 410, PathLossExponent: 1.6}, {SsbPower: 50, Frequency: 52600, PathLossExponent: 6}, {SsbPower: 0, Frequency: 3500, PathLossExponent: 3}} {
 		if d := normalizeGnbProfile(base(r)); d != nil {
-			t.Errorf("radioRange %v rejected: %s", r, d.Detail)
+			t.Errorf("%+v rejected: %s", r, d.Detail)
 		}
 	}
-	for _, r := range []float64{-1, 1e6 + 1} {
+	for _, r := range []model.GnbRadio{{SsbPower: 51, Frequency: 3500, PathLossExponent: 3}, {SsbPower: 18, Frequency: 100, PathLossExponent: 3}, {SsbPower: 18, Frequency: 3500, PathLossExponent: 7}} {
 		if normalizeGnbProfile(base(r)) == nil {
-			t.Errorf("radioRange %v accepted", r)
+			t.Errorf("%+v accepted", r)
 		}
 	}
 }

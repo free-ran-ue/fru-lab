@@ -34,11 +34,16 @@ const GNB: Rule[] = [
   { re: /Error connecting to AMF/, level: 'error', text: () => 'Cannot reach the AMF (N2)' },
   { re: /Connected to UPF: (\S+)/, level: 'ok', text: (m) => `N3 tunnel to UPF ${m[1]}` },
   { re: /UE (imsi-\d+) initialized/, level: 'info', text: (m) => `${m[1]} attached`, ue: (m) => ({ id: m[1] }) },
+  { re: /UE (imsi-\d+) handed over to target gNB/, level: 'ok', text: (m) => `${m[1]} handed over to the target gNB (Xn)`, ue: (m) => ({ id: m[1] }) },
+  { re: /Accepted Xn handover request of UE (imsi-\d+)/, level: 'info', text: (m) => `Accepted the Xn handover of ${m[1]}`, ue: (m) => ({ id: m[1] }) },
   { re: /UE (imsi-\d+) PDU session establishment completed/, level: 'ok', text: (m) => `${m[1]} PDU session resources set up`, ue: (m) => ({ id: m[1] }) },
 ]
 
 const UE: Rule[] = [
   { re: /Connected to RAN control plane: (\S+)/, level: 'info', text: (m) => `Connected to gNB ${m[1]}`, ue: (_m, s) => ({ id: ueOf(s), stage: 'connected' }) },
+  { re: /Received handover command/, level: 'info', text: () => 'Handover command received' },
+  { re: /Handover to RAN (\S+) completed/, level: 'ok', text: (m) => `Handover to gNB ${m[1]} completed` },
+  { re: /Error handle handover command: (.*)/, level: 'error', text: (m) => `Handover failed: ${m[1]}` },
   { re: /UE Registration finished/, level: 'ok', text: () => 'Registered', ue: (_m, s) => ({ id: ueOf(s), stage: 'registered' }) },
   { re: /PDU session UE IP: (\S+)/, level: 'ok', text: (m) => `PDU session up, IP ${m[1]}`, ue: (m, s) => ({ id: ueOf(s), stage: 'pdu', ip: m[1] }) },
   { re: /UE tunnel device setup as (\S+)/, level: 'info', text: (m) => `Tunnel ${m[1]} up`, ue: (m, s) => ({ id: ueOf(s), tun: m[1] }) },

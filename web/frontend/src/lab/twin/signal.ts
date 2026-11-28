@@ -1,29 +1,53 @@
-// The map's simulated radio signal of a gNB at distance d (metres), from
-// its radio range R (where the signal falls to 1%):
+// The simulated radio, the same model as the backend's radio manager
+// (model.GnbRadio in the backend): log-distance path loss from the gNB's
+// SS/PBCH block power to the SS-RSRP a UE measures,
 //
-//   S(d) = 1 / (1 + 99 (d / R)^2)
+//   RSRP(d) = ssbPower - (FSPL(1 m, f) + 10 n log10(d)),  d >= 1 m
+//   FSPL(1 m, f) = 20 log10(f / MHz) - 27.55 dB
 //
-// 100% at the gNB, exactly 1% at R, and ~(R^2 / 99) / d^2 further out - the
-// inverse-square law - falling towards 0 but never reaching it (a plain
-// 1 / d^2 would be infinite at the gNB itself). No range (0 / unset) is
-// unlimited: 100% everywhere. It only drives the UI; the UE stays attached
-// in the backend whatever it shows.
-export function signalAt(d: number, range?: number): number {
-  if (!range || range <= 0) return 1
-  const x = d / range
-  return 1 / (1 + 99 * x * x)
+// clamped to SS-RSRP's reporting range. A UE is never detached for a weak
+// signal; the backend hands it over (A2, then A3 / A5) when handover is on.
+
+export interface GnbRadio {
+  ssbPower: number // dBm per resource element
+  frequency: number // MHz
+  pathLossExponent: number
 }
 
-// the signal in dB relative to full strength (1% is -20 dB)
-export const signalDb = (s: number) => 10 * Math.log10(s)
+// an urban macro cell at n78, what a profile without a radio gets
+export const DEFAULT_RADIO: GnbRadio = { ssbPower: 18, frequency: 3500, pathLossExponent: 3 }
 
-// "37%" / "0.42%" / "3e-4%": enough digits to tell weak signals apart
-export function formatSignal(s: number): string {
-  const p = s * 100
-  if (p >= 10) return `${p.toFixed(0)}%`
-  if (p >= 0.01) return `${p.toPrecision(2)}%`
-  return `${p.toExponential(1)}%`
+export const RSRP_MIN = -156
+export const RSRP_MAX = -31
+// a typical cell's q-RxLevMin: under it a UE is out of coverage
+export const Q_RXLEVMIN = -124
+// the RSRP the map paints at full strength
+export const RSRP_STRONG = -70
+
+const fspl1m = (f: number) => 20 * Math.log10(f) - 27.55
+
+// the RSRP (dBm) a UE d metres from a gNB with radio r measures
+export function rsrpAt(d: number, r: GnbRadio): number {
+  const pl = fspl1m(r.frequency) + 10 * r.pathLossExponent * Math.log10(Math.max(1, d))
+  return Math.min(RSRP_MAX, Math.max(RSRP_MIN, r.ssbPower - pl))
 }
 
-// below 1% a UE counts as out of its gNB's range on the map
-export const OUT_OF_RANGE = 0.01
+// how far from the gNB the RSRP falls to `rsrp` (metres)
+export function distanceFor(rsrp: number, r: GnbRadio): number {
+  return Math.max(1, 10 ** ((r.ssbPower - fspl1m(r.frequency) - rsrp) / (10 * r.pathLossExponent)))
+}
+
+export const formatRsrp = (v: number) => `${v.toFixed(1)} dBm`
+
+// how good an RSRP is, the way field engineers talk about it
+export function rsrpQuality(v: number): string {
+  if (v >= -80) return 'excellent'
+  if (v >= -90) return 'good'
+  if (v >= -100) return 'fair'
+  if (v >= Q_RXLEVMIN) return 'poor'
+  return 'no coverage'
+}
+
+// 1 at RSRP_STRONG or better, 0 at q-RxLevMin or worse: how strongly the
+// map paints a signal
+export const rsrpStrength = (v: number) => Math.min(1, Math.max(0, (v - Q_RXLEVMIN) / (RSRP_STRONG - Q_RXLEVMIN)))

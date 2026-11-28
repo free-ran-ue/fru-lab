@@ -4,6 +4,8 @@ import (
 	"backend/constant"
 	"backend/model"
 	"context"
+	fru "github.com/free-ran-ue/free-ran-ue/v2/model"
+	"github.com/free-ran-ue/util"
 	"io/fs"
 	"net/netip"
 	"os"
@@ -211,11 +213,12 @@ func TestUpGnbInstanceOnCore(t *testing.T) {
 	if fake.upped.Networks["cn-ran"].Name != "frulab-cn-ran-2" || fake.upped.Networks["ran-ue"].Name != RanUeNetwork {
 		t.Fatalf("networks %+v", fake.upped.Networks)
 	}
-	cfg, _ := os.ReadFile(filepath.Join(c.workDir, "gnb-aaaaaaaaaaaa", "config", "gnbcfg.yaml"))
-	for _, want := range []string{`amfN2Ip: "10.0.102.3"`, `upfN3Ip: "10.0.102.5"`, `ranN2Ip: "10.0.102.21"`} {
-		if !strings.Contains(string(cfg), want) {
-			t.Fatalf("missing %s in\n%s", want, cfg)
-		}
+	var cfg fru.GnbConfig
+	if err := util.LoadFromYaml(filepath.Join(c.workDir, "gnb-aaaaaaaaaaaa", "config", "gnbcfg.yaml"), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if g := cfg.Gnb; g.AmfN2Ip != "10.0.102.3" || g.UpfN3Ip != "10.0.102.5" || g.RanN2Ip != "10.0.102.21" {
+		t.Fatalf("gnbcfg.yaml %+v", g)
 	}
 
 	q := DefaultGnbProfile()

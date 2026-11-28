@@ -8,6 +8,7 @@ import LogsPage from './page/overview/LogsPage'
 import EventsPage from './page/overview/EventsPage'
 import ImagesPage from './page/images/ImagesPage'
 import AddressesPage from './page/addresses/AddressesPage'
+import GuidePage from './page/guide/GuidePage'
 import CoreNetworkPage from './page/core/CoreNetworkPage'
 import CoreNetworksPage from './page/core/CoreNetworksPage'
 import ExternalCorePage from './page/core/ExternalCorePage'
@@ -15,15 +16,19 @@ import FreeRanPage from './page/ran/FreeRanPage'
 import FreeUePage from './page/ue/FreeUePage'
 import { LabProvider } from './lab/LabContext'
 import { EventsProvider } from './lab/console/EventsContext'
+import { RadioProvider } from './lab/twin/RadioContext'
 
-// Signed in: one lab poller and one set of log streams for every view.
+// Signed in: one lab poller, one radio poller and one set of log streams
+// for every view.
 function SignedIn() {
   if (!localStorage.getItem('token')) return <Navigate to="/login" replace />
   return (
     <LabProvider>
-      <EventsProvider>
-        <Outlet />
-      </EventsProvider>
+      <RadioProvider>
+        <EventsProvider>
+          <Outlet />
+        </EventsProvider>
+      </RadioProvider>
     </LabProvider>
   )
 }
@@ -55,6 +60,7 @@ export default function App() {
         <Route path="/logs" element={<LogsPage />} />
         <Route path="/images" element={<ImagesPage />} />
         <Route path="/addresses" element={<AddressesPage />} />
+        <Route path="/guide" element={<GuidePage />} />
       </Route>
       {/* Subscribers moved under Core Network */}
       <Route path="/subscribers/*" element={<Navigate to="/core-network/lab/subscribers" replace />} />

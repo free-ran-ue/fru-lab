@@ -1,3 +1,4 @@
+import { DEFAULT_RADIO } from './twin/signal'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../apiClient'
 import type { GnbProfile, ProfileConflict, UeProfile } from '../api'
@@ -88,6 +89,7 @@ export const LAB_DEFAULT_GNB: GnbProfile = {
   sd: '010203',
   core: 'lab',
   logLevel: 'info',
+  ...DEFAULT_RADIO,
 }
 
 // free5GC's default test subscriber, as a starting UE profile

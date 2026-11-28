@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -37,6 +36,7 @@ var GnbRanIpPreview = func() string {
 
 // DefaultGnbProfile is the default values of a new gNB profile.
 func DefaultGnbProfile() model.GnbProfile {
+	r := model.DefaultGnbRadio()
 	return model.GnbProfile{
 		Name:     "Lab default",
 		GnbID:    "000314",
@@ -48,6 +48,8 @@ func DefaultGnbProfile() model.GnbProfile {
 		Sd:       "010203",
 		Core:     model.GnbCoreLab,
 		LogLevel: "info",
+
+		SsbPower: r.SsbPower, Frequency: r.Frequency, PathLossExponent: r.PathLossExponent,
 	}
 }
 
@@ -79,52 +81,10 @@ func gnbAddressesFor(p *model.GnbProfile, ranIp string) gnbAddresses {
 		upfIp = lab.UpfIp
 	}
 	return gnbAddresses{
-		AmfIp: amfIp, AmfPort: 38412, UpfIp: upfIp, UpfPort: 2152,
+		AmfIp: amfIp, AmfPort: AmfN2Port, UpfIp: upfIp, UpfPort: GtpuPort,
 		RanN2Ip: p.N2Ip, RanN3Ip: p.N2Ip, RanUeIp: ranIp, ApiIp: p.N2Ip,
 	}
 }
-
-var gnbConfigTemplate = template.Must(template.New("gnbcfg").Parse(`gnb:
-  amfN2Ip: "{{.A.AmfIp}}"
-  ranN2Ip: "{{.A.RanN2Ip}}"
-  upfN3Ip: "{{.A.UpfIp}}"
-  ranN3Ip: "{{.A.RanN3Ip}}"
-
-  ranControlPlaneIp: "{{.A.RanUeIp}}"
-  ranDataPlaneIp: "{{.A.RanUeIp}}"
-
-  amfN2Port: {{.A.AmfPort}}
-  ranN2Port: 38413
-  upfN3Port: {{.A.UpfPort}}
-  ranN3Port: 2152
-
-  ranControlPlanePort: 31413
-  ranDataPlanePort: 31414
-
-  gnbId: "{{.P.GnbID}}"
-  gnbName: "{{.P.GnbName}}"
-
-  plmnId:
-    mcc: "{{.P.Mcc}}"
-    mnc: "{{.P.Mnc}}"
-
-  tai:
-    tac: "{{.P.Tac}}"
-    broadcastPlmnId:
-      mcc: "{{.P.Mcc}}"
-      mnc: "{{.P.Mnc}}"
-
-  snssai:
-    sst: "{{.P.Sst}}"
-    sd: "{{.P.Sd}}"
-
-  api:
-    ip: "{{.A.ApiIp}}"
-    port: 40104
-
-logger:
-  level: "{{.P.LogLevel}}" # error, warn, info, debug, trace, test
-`))
 
 // gnbComposeTemplate is a profile gNB's compose file: on its core's cn-ran
 // network and the shared ran-ue network at fixed addresses, or on the host
@@ -156,17 +116,6 @@ networks:
 {{- end}}
 `))
 
-// RenderGnbConfig is the gnbcfg.yaml p deploys when UEs dial it at ranIp
-// (ignored on an external core).
-func RenderGnbConfig(p *model.GnbProfile, ranIp string) (string, error) {
-	var buf bytes.Buffer
-	err := gnbConfigTemplate.Execute(&buf, struct {
-		P *model.GnbProfile
-		A gnbAddresses
-	}{P: p, A: gnbAddressesFor(p, ranIp)})
-	return buf.String(), err
-}
-
 // renderGnbCompose is the compose file of p's gNB as container; a lab-type
 // one joins cn-ran network cnRan.
 func renderGnbCompose(container string, p *model.GnbProfile, ranIp, cnRan string) (string, error) {
@@ -176,21 +125,6 @@ func renderGnbCompose(container string, p *model.GnbProfile, ranIp, cnRan string
 		External           bool
 		N2Ip, RanIp, CnRan string
 	}{Container: container, External: p.Core == model.GnbCoreExternal, N2Ip: p.N2Ip, RanIp: ranIp, CnRan: cnRan})
-	return buf.String(), err
-}
-
-// RenderUeConfig is the uecfg.yaml cfg deploys.
-func RenderUeConfig(cfg *UeInstanceConfig) (string, error) {
-	raw, err := fs.ReadFile(ueTemplateFS, "templates/ue/config/uecfg.yaml.tmpl")
-	if err != nil {
-		return "", err
-	}
-	tmpl, err := template.New("uecfg").Parse(string(raw))
-	if err != nil {
-		return "", err
-	}
-	var buf bytes.Buffer
-	err = tmpl.Execute(&buf, cfg)
 	return buf.String(), err
 }
 

@@ -4,9 +4,10 @@ import type { NodeStatus } from '../types'
 
 // eventSource names what an event is about, for lists and tables: the UE
 // (its IMSI), the gNB (its profile), the core (free5GC's AMF or a core
-// network's name).
+// network's name); the handover switch is 'Handover'.
 export function eventSource(lab: Lab, e: LabEvent): string {
   if (e.ue) return e.ue.id.replace(/^imsi-/, 'UE ')
+  if (e.node === 'handover') return 'Handover'
   if (e.node === 'core') return 'free5GC · AMF'
   if (e.node.startsWith('core:')) return `${lab.coreNetworks.networks.find((n) => `core:${n.id}` === e.node)?.name ?? e.node.slice(5)} · AMF`
   if (e.node.startsWith('gnb-')) return `gNB ${lab.gnbs.find((g) => g.id === e.node)?.profileName ?? lab.gnbProfiles.profiles.find((p) => `gnb-${p.id}` === e.node)?.name ?? e.node}`

@@ -7,6 +7,7 @@ import NumberInput from '../NumberInput'
 import { isFree5gcCore, type LabGnb } from '../useLab'
 import { LAB_DEFAULT_GNB, useGnbProfiles } from '../useProfiles'
 import { ConflictNote, Field, ps, useConfigPreview, useProfileCheck, Yaml } from './parts'
+import { DEFAULT_RADIO, distanceFor, Q_RXLEVMIN, rsrpAt } from '../twin/signal'
 
 const HEX6 = /^[0-9a-fA-F]{6}$/
 const IP = /^(\d{1,3}\.){3}\d{1,3}$|:/
@@ -233,24 +234,7 @@ export default function GnbProfilesPanel({ profiles, selectedId, onSelect, copyO
               <span className={`${ps.fieldHint} ${ps.wide}`}>The gNB runs on the host network and listens on this address; the core must reach it, and UEs dial it too.</span>
             </>
           )}
-          <div className={`${ps.field} ${ps.wide}`}>
-            <label htmlFor="gnb-radio">Radio range</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', fontSize: '0.75rem' }}>
-                <input type="checkbox" checked={!draft.radioRange} onChange={(e) => set({ radioRange: e.target.checked ? undefined : 500 })} />
-                Unlimited
-              </label>
-              {Boolean(draft.radioRange) && (
-                <>
-                  <NumberInput id="gnb-radio" className={ps.input} style={{ width: '8rem' }} min={1} max={1000000} value={draft.radioRange ?? 500} onChange={(v) => set({ radioRange: v })} />
-                  <span style={{ fontSize: '0.75rem' }}>metres</span>
-                </>
-              )}
-            </div>
-            <span className={ps.fieldHint}>{draft.radioRange
-              ? `Signal on the map: 100% at the gNB, 1% at ${draft.radioRange} m, then falling with the square of the distance (never 0). The UE stays attached whatever the map shows.`
-              : 'Signal on the map is 100% everywhere, so this gNB never hands a UE over.'}</span>
-          </div>
+          <RadioFields draft={draft} set={set} />
           <Field label="gNB ID" value={draft.gnbId} onChange={(v) => set({ gnbId: v })} pattern={HEX6} hint="6 hex digits" conflict={conflict('gnbId')} />
           <Field label="gNB name" value={draft.gnbName ?? ''} onChange={(v) => set({ gnbName: v })} conflict={conflict('gnbName')} />
           <Field label="MCC" value={draft.mcc} onChange={(v) => set({ mcc: v })} pattern={/^\d{3}$/} conflict={conflict('mcc')} />
@@ -272,6 +256,43 @@ export default function GnbProfilesPanel({ profiles, selectedId, onSelect, copyO
         <Yaml text={preview.yaml} error={preview.error} />
       </div>
 
+    </div>
+  )
+}
+
+// RadioFields edits a gNB's simulated radio: what the map and the handover
+// radio manager compute its RSRP from (log-distance path loss). The gNB
+// container itself is unaffected.
+function RadioFields({ draft, set }: { draft: GnbProfile; set: (p: Partial<GnbProfile>) => void }) {
+  const r = {
+    ssbPower: draft.ssbPower ?? DEFAULT_RADIO.ssbPower,
+    frequency: draft.frequency || DEFAULT_RADIO.frequency,
+    pathLossExponent: draft.pathLossExponent || DEFAULT_RADIO.pathLossExponent,
+  }
+  const at = (d: number) => `${rsrpAt(d, r).toFixed(0)} dBm at ${d >= 1000 ? `${d / 1000} km` : `${d} m`}`
+  const edge = distanceFor(Q_RXLEVMIN, r)
+  return (
+    <div className={`${ps.field} ${ps.wide}`}>
+      <label htmlFor="gnb-ssb">Radio (simulated)</label>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem 1rem', fontSize: '0.75rem' }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem' }} title="SS/PBCH block power per resource element (SIB1 ss-PBCH-BlockPower)">
+          SSB power
+          <NumberInput id="gnb-ssb" className={ps.input} style={{ width: '5rem' }} min={-60} max={50} value={r.ssbPower} onChange={(v) => set({ ssbPower: v })} />
+          dBm
+        </label>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem' }} title="Carrier frequency (n78 is 3300-3800 MHz)">
+          frequency
+          <NumberInput className={ps.input} style={{ width: '6rem' }} min={410} max={52600} value={r.frequency} onChange={(v) => set({ frequency: v })} />
+          MHz
+        </label>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem' }} title="Path-loss exponent n: 2 free space, about 3 urban macro, 3.5-4 dense urban / indoor">
+          path-loss exponent
+          <NumberInput className={ps.input} style={{ width: '4rem' }} min={1.6} max={6} value={r.pathLossExponent} onChange={(v) => set({ pathLossExponent: v })} />
+        </label>
+      </div>
+      <span className={ps.fieldHint}>
+        RSRP = SSB power − (FSPL at 1 m + 10·n·log10(d)): {at(100)}, {at(500)}, {at(1000)}; out of coverage (under {Q_RXLEVMIN} dBm) past {edge >= 1000 ? `${(edge / 1000).toFixed(1)} km` : `${edge.toFixed(0)} m`}. Used by the map and handover; the gNB itself is unaffected.
+      </span>
     </div>
   )
 }

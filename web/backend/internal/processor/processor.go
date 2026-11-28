@@ -25,13 +25,16 @@ type Processor struct {
 	jwtSecret    string
 	jwtExpiresIn time.Duration
 
+	// the simulated radio and the handovers it triggers (see radio.go)
+	radio *radioManager
+
 	*context.FlContext
 
 	*logger.BackendLogger
 }
 
 func NewProcessor(ie *ProcessorIE) *Processor {
-	return &Processor{
+	p := &Processor{
 		username: ie.Username,
 		password: ie.Password,
 
@@ -42,10 +45,14 @@ func NewProcessor(ie *ProcessorIE) *Processor {
 
 		BackendLogger: ie.BackendLogger,
 	}
+	p.startRadio()
+	return p
 }
 
 func (p *Processor) Release() {
 	p.ProcLog.Infoln("Release processor...")
+
+	p.stopRadio()
 
 	p.FlContext.Release()
 

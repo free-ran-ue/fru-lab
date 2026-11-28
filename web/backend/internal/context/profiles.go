@@ -58,12 +58,20 @@ func putProfile(d *dbContext, bucket, id string, p any) error {
 
 // ListGnbProfiles returns the saved gNB profiles.
 func (d *dbContext) ListGnbProfiles() ([]model.GnbProfile, error) {
-	return listProfiles[model.GnbProfile](d, gnbProfileBucket)
+	ps, err := listProfiles[model.GnbProfile](d, gnbProfileBucket)
+	for i := range ps {
+		model.FillGnbRadio(&ps[i])
+	}
+	return ps, err
 }
 
 // GetGnbProfile returns one gNB profile, nil if there is none.
 func (d *dbContext) GetGnbProfile(id string) (*model.GnbProfile, error) {
-	return getProfile[model.GnbProfile](d, gnbProfileBucket, id)
+	p, err := getProfile[model.GnbProfile](d, gnbProfileBucket, id)
+	if p != nil {
+		model.FillGnbRadio(p)
+	}
+	return p, err
 }
 
 // SaveGnbProfile stores p, giving it an ID when it has none.

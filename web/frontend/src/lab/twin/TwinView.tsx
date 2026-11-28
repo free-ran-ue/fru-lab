@@ -6,8 +6,12 @@ import { STAGE_LABEL, type UeStage } from '../console/events'
 import { useLab } from '../LabContext'
 import type { NodeStatus } from '../types'
 import { useStoredState } from '../useProfiles'
-import { formatSignal, OUT_OF_RANGE, signalAt, signalDb } from './signal'
+import { DEFAULT_RADIO, distanceFor, formatRsrp, Q_RXLEVMIN, rsrpAt, rsrpQuality, rsrpStrength, type GnbRadio } from './signal'
 import NumberInput from '../NumberInput'
+import { extractErrorMessage } from '../../apiClient'
+import { useNotifications } from '../../hooks/useNotifications'
+import { useRadio } from './RadioContext'
+import HandoverPanel from './HandoverPanel'
 import styles from './twin.module.css'
 
 interface Props {
@@ -36,10 +40,18 @@ const PAD = 60
 const ROW = { dn: 0, core: 240, gnb: 520 } // the default rows on the map
 const UE_RING = 120
 const DOUBLE_MS = 350
-// a gNB's coverage is painted out to FADE x its radio range, where the
-// signal is ~0.1% (-30 dB): fading by dB, with no edge line
-const FADE = 3.2
-const FADE_DB = 30
+// how often, at most, the map sends the backend where the points are
+const PUSH_MS = 200
+// a gNB's coverage is painted by its RSRP, from RSRP_STRONG down to
+// q-RxLevMin, with no edge line
+const COVERAGE_ALPHA = 0.36
+
+const RADIO_STATE: Record<string, string> = {
+  unplaced: 'not on the map',
+  connected: 'connected',
+  measuring: 'measuring',
+  handover: 'handing over',
+}
 
 const snap = (v: number) => Math.round(v / SNAP) * SNAP
 
@@ -71,9 +83,9 @@ interface Point {
   // UEs: coloured by stage
   tone?: string
   dashed?: boolean
-  // UEs: the signal of their serving gNB here, and the strongest gNB
-  signal?: number
-  best?: { id: string; name: string; signal: number }
+  // UEs: the RSRP (dBm) of their serving gNB here, and the strongest gNB
+  rsrp?: number
+  best?: { id: string; name: string; rsrp: number }
   serving?: string
 }
 interface Edge { id: string; from: string; to: string; label: string; live: boolean; dashed?: boolean }
@@ -82,10 +94,14 @@ interface Edge { id: string; from: string; to: string; label: string; live: bool
 // network, gNB and UE is a point with its icon, on four layers (UE, gNB,
 // Core, DN) that can be shown, hidden or locked. Any point can be dragged
 // (it snaps to the grid; positions are kept per browser). Click selects,
-// double-click opens a terminal.
+// double-click opens a terminal. Where the UEs and gNBs are is sent to the
+// backend's radio manager, which computes the RSRPs and, with handover
+// on, hands UEs over as they are dragged between gNBs of one core.
 export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
   const lab = useLab()
   const { ueLive } = useEvents()
+  const { radio, ueRadio, pushPositions } = useRadio()
+  const { addError } = useNotifications()
   const reduced = usePrefersReducedMotion()
   const [placed, setPlaced] = useStoredState<Record<string, Pt>>('frulab-twin-map', {})
   const [hiddenLayers, setHiddenLayers] = useStoredState<TwinLayer[]>('frulab-twin-hidden', [])
@@ -96,9 +112,10 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
   const [scale, setScale] = useStoredState('frulab-twin-scale', 50)
   const metres = (px: number) => (px / GRID) * scale
   const pixels = (m: number) => (m / scale) * GRID
-  const rangeOf = (gnbId: string) => {
+  const radioOf = (gnbId: string): GnbRadio => {
     const g = lab.gnbs.find((x) => x.id === gnbId)
-    return lab.gnbProfiles.profiles.find((p) => p.id === g?.profileId)?.radioRange || 0
+    const p = lab.gnbProfiles.profiles.find((x) => x.id === g?.profileId)
+    return p?.frequency ? { ssbPower: p.ssbPower ?? DEFAULT_RADIO.ssbPower, frequency: p.frequency, pathLossExponent: p.pathLossExponent || DEFAULT_RADIO.pathLossExponent } : DEFAULT_RADIO
   }
 
   // ----- the model: points on four layers and the links between them -----
@@ -170,27 +187,55 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
   }, [points.map((p) => p.key).join('|')])
 
   const posOf = (key: string): Pt => (drag?.key === key ? drag.p : placed[key] ?? defaults.get(key) ?? { x: 0, y: 0 })
-  // a UE's signal from gNB gnbId where it stands, by the radio model
-  const signalFrom = (ueKey: string, gnbId: string) => {
+  // a UE's RSRP of gNB gnbId where it stands, by the radio model
+  const rsrpFrom = (ueKey: string, gnbId: string) => {
     const a = posOf(ueKey)
     const b = posOf(`gnb:${gnbId}`)
-    return signalAt(metres(Math.hypot(a.x - b.x, a.y - b.y)), rangeOf(gnbId))
+    return rsrpAt(metres(Math.hypot(a.x - b.x, a.y - b.y)), radioOf(gnbId))
   }
   for (const p of points) {
     if (p.layer !== 'ue') continue
     const serving = edges.find((e) => e.from === p.key && e.label === 'Uu')?.to.slice(4)
     if (serving) {
       p.serving = serving
-      p.signal = signalFrom(p.key, serving)
+      p.rsrp = rsrpFrom(p.key, serving)
     }
     let best: Point['best']
     for (const g of lab.gnbs) {
-      const sg = signalFrom(p.key, g.id)
-      if (!best || sg > best.signal) best = { id: g.id, name: g.profileName, signal: sg }
+      const v = rsrpFrom(p.key, g.id)
+      if (!best || v > best.rsrp) best = { id: g.id, name: g.profileName, rsrp: v }
     }
     p.best = best
-    if (p.signal !== undefined) p.sub = `${formatSignal(p.signal)} · ${signalDb(p.signal).toFixed(1)} dB`
+    if (p.rsrp !== undefined) p.sub = `${formatRsrp(p.rsrp)} · ${rsrpQuality(p.rsrp)}`
   }
+  // ----- tell the radio manager where the UEs and gNBs are (in metres),
+  // at most every PUSH_MS while points move -----
+  const positions = JSON.stringify({
+    ues: Object.fromEntries(points.filter((p) => p.layer === 'ue').map((p) => { const a = posOf(p.key); return [p.key.slice(3), { x: metres(a.x), y: metres(a.y) }] })),
+    gnbs: Object.fromEntries(points.filter((p) => p.layer === 'gnb').map((p) => { const a = posOf(p.key); return [p.key.slice(4), { x: metres(a.x), y: metres(a.y) }] })),
+  })
+  const pushed = useRef({ sent: '', at: 0, timer: 0, failed: false })
+  useEffect(() => {
+    const st = pushed.current
+    if (positions === st.sent) return
+    const send = () => {
+      st.timer = 0
+      st.sent = positions
+      st.at = performance.now()
+      pushPositions(JSON.parse(positions)).then(() => { st.failed = false }).catch((err) => {
+        // say it once, not on every move
+        if (!st.failed) addError(extractErrorMessage(err, 'Failed to send the map positions to the radio manager'))
+        st.failed = true
+        st.sent = ''
+      })
+    }
+    window.clearTimeout(st.timer)
+    const wait = PUSH_MS - (performance.now() - st.at)
+    if (wait <= 0) send()
+    else st.timer = window.setTimeout(send, wait)
+  }, [positions, pushPositions, addError])
+  useEffect(() => () => window.clearTimeout(pushed.current.timer), [])
+
   const shown = (layer: TwinLayer) => !hiddenLayers.includes(layer)
   const layerOf = (key: string) => key.slice(0, key.indexOf(':')) as TwinLayer
 
@@ -323,16 +368,20 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
           <pattern id="twin-major" width={GRID * 5} height={GRID * 5} patternUnits="userSpaceOnUse" patternTransform={gridT}>
             <path d={`M${GRID * 5} 0H0V${GRID * 5}`} fill="none" className={styles.gridMajor} />
           </pattern>
-          {/* a gNB's coverage: opacity by the signal in dB down to -FADE_DB at
-              FADE x its range - a soft fade, no edge */}
-          <radialGradient id="twin-radio">
-            {Array.from({ length: 17 }, (_, i) => {
-              const t = i / 16
-              const db = signalDb(signalAt(t * FADE, 1))
-              const a = Math.max(0, 1 + db / FADE_DB) * 0.36
-              return <stop key={i} offset={t} style={{ stopColor: 'var(--accent)', stopOpacity: a }} />
-            })}
-          </radialGradient>
+          {/* each gNB's coverage: opacity by its RSRP, out to where it falls
+              to q-RxLevMin - a soft fade, no edge */}
+          {lab.gnbs.map((g) => {
+            const r = radioOf(g.id)
+            const edge = distanceFor(Q_RXLEVMIN, r)
+            return (
+              <radialGradient key={g.id} id={`twin-radio-${g.id}`}>
+                {Array.from({ length: 17 }, (_, i) => {
+                  const t = i / 16
+                  return <stop key={i} offset={t} style={{ stopColor: 'var(--accent)', stopOpacity: rsrpStrength(rsrpAt(t * edge, r)) * COVERAGE_ALPHA }} />
+                })}
+              </radialGradient>
+            )
+          })}
         </defs>
         <rect width="100%" height="100%" fill="url(#twin-minor)" />
         <rect width="100%" height="100%" fill="url(#twin-major)" />
@@ -340,10 +389,8 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
         <g transform={gridT}>
           {/* gNB coverage (with the gNB layer), under everything else */}
           {shown('gnb') && lab.gnbs.map((g) => {
-            const range = rangeOf(g.id)
-            if (!range) return null
             const c = posOf(`gnb:${g.id}`)
-            return <circle key={`radio-${g.id}`} cx={c.x} cy={c.y} r={pixels(range) * FADE} fill="url(#twin-radio)" pointerEvents="none" />
+            return <circle key={`radio-${g.id}`} cx={c.x} cy={c.y} r={pixels(distanceFor(Q_RXLEVMIN, radioOf(g.id)))} fill={`url(#twin-radio-${g.id})`} pointerEvents="none" />
           })}
           {/* links: under every layer, shown when both ends are */}
           {edges.filter((e) => shown(layerOf(e.from)) && shown(layerOf(e.to))).map((e) => {
@@ -353,13 +400,27 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
             const isUu = e.label === 'Uu'
             return (
               <g key={e.id}>
-                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`${styles.link} ${e.live ? styles.live : ''} ${e.dashed ? styles.dashed : ''} ${isUu ? styles.radio : ''} ${hot ? styles.hot : ''}`} style={isUu ? { opacity: 0.3 + 0.7 * Math.max(0, 1 + signalDb(signalFrom(e.from, e.to.slice(4))) / FADE_DB) } : undefined} />
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`${styles.link} ${e.live ? styles.live : ''} ${e.dashed ? styles.dashed : ''} ${isUu ? styles.radio : ''} ${hot ? styles.hot : ''}`} style={isUu ? { opacity: 0.3 + 0.7 * rsrpStrength(rsrpFrom(e.from, e.to.slice(4))) } : undefined} />
                 {e.live && !isUu && !reduced && (
                   <circle r={3} className={styles.packet}>
                     <animateMotion dur="2.4s" repeatCount="indefinite" path={`M${a.x} ${a.y}L${b.x} ${b.y}`} />
                   </circle>
                 )}
                 <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} textAnchor="middle" className={`${styles.linkLabel} ${hot ? styles.linkLabelHot : ''}`}>{e.label}</text>
+              </g>
+            )
+          })}
+
+          {/* each UE's handover target (picked under the decision value) */}
+          {shown('ue') && shown('gnb') && points.filter((p) => p.layer === 'ue').map((p) => {
+            const rs = ueRadio(p.key.slice(3))
+            if (!rs?.target || rs.target === p.serving || !lab.gnbs.some((g) => g.id === rs.target)) return null
+            const a = posOf(p.key)
+            const b = posOf(`gnb:${rs.target}`)
+            return (
+              <g key={`target-${p.key}`} pointerEvents="none">
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`${styles.target} ${rs.state === 'handover' ? styles.targetOn : ''}`} />
+                <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} textAnchor="middle" className={styles.linkLabel}>{rs.state === 'handover' ? 'handover' : 'target'}</text>
               </g>
             )
           })}
@@ -381,7 +442,7 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
                     tabIndex={0}
                     aria-label={`${p.label}${p.status ? `, ${p.status}` : ''}`}
                     aria-pressed={on}
-                    className={`${styles.point} ${on ? styles.on : ''} ${locked ? styles.locked : ''} ${drag?.key === p.key ? styles.dragging : ''} ${p.signal !== undefined && p.signal < OUT_OF_RANGE ? styles.weak : ''}`}
+                    className={`${styles.point} ${on ? styles.on : ''} ${locked ? styles.locked : ''} ${drag?.key === p.key ? styles.dragging : ''} ${p.rsrp !== undefined && p.rsrp < Q_RXLEVMIN ? styles.weak : ''}`}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id) } }}
                     onPointerEnter={() => setHovered(p.key)}
                     onPointerLeave={() => setHovered(null)}
@@ -416,6 +477,7 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
             </button>
           </div>
         ))}
+        <HandoverPanel config={radio?.config} />
       </div>
 
       {(() => {
@@ -423,18 +485,29 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
         if (!ue) return null
         const servingName = lab.gnbs.find((g) => g.id === ue.serving)?.profileName
         const d = ue.serving ? metres(Math.hypot(posOf(ue.key).x - posOf(`gnb:${ue.serving}`).x, posOf(ue.key).y - posOf(`gnb:${ue.serving}`).y)) : undefined
-        const better = ue.best && ue.serving && ue.best.id !== ue.serving && ue.best.signal > (ue.signal ?? 0)
+        const better = ue.best && ue.serving && ue.best.id !== ue.serving && ue.best.rsrp > (ue.rsrp ?? -Infinity)
+        const rs = ueRadio(ue.key.slice(3))
+        const cfg = radio?.config
+        const nameOf = (target?: string) => lab.gnbs.find((g) => g.id === target)?.profileName ?? target ?? '—'
         return (
           <div className={styles.card} data-no-pan>
             <p className={styles.cardTitle}>{ue.label}</p>
             <dl>
               <dt>Serving gNB</dt><dd>{servingName ?? '—'}</dd>
               <dt>Distance</dt><dd>{d !== undefined ? `${d.toFixed(0)} m` : '—'}</dd>
-              <dt>Signal</dt><dd>{ue.signal !== undefined ? `${formatSignal(ue.signal)} · ${signalDb(ue.signal).toFixed(1)} dB` : '—'}</dd>
-              <dt>Strongest</dt><dd>{ue.best ? `${ue.best.name} · ${formatSignal(ue.best.signal)}` : '—'}</dd>
+              <dt>RSRP</dt><dd>{ue.rsrp !== undefined ? `${formatRsrp(ue.rsrp)} · ${rsrpQuality(ue.rsrp)}` : '—'}</dd>
+              <dt>RSRP (L3)</dt><dd>{rs && rs.state !== 'unplaced' ? formatRsrp(rs.rsrp) : '—'}</dd>
+              <dt>Strongest</dt><dd>{ue.best ? `${ue.best.name} · ${formatRsrp(ue.best.rsrp)}` : '—'}</dd>
+              <dt>Radio state</dt><dd>{rs ? RADIO_STATE[rs.state] : '—'}</dd>
+              {rs?.target && <><dt>Target</dt><dd>{`${nameOf(rs.target)} · ${formatRsrp(rs.targetRsrp ?? 0)}`}</dd></>}
+              {rs?.enteringSince && cfg && <><dt>{cfg.event} entered</dt><dd>{`${Math.min(cfg.timeToTrigger, Math.max(0, Date.now() - Date.parse(rs.enteringSince)))} / ${cfg.timeToTrigger} ms`}</dd></>}
             </dl>
-            {ue.signal !== undefined && ue.signal < OUT_OF_RANGE && <p className={styles.cardNote}>Out of range on the map (under 1%). It stays attached: the signal never reaches 0.</p>}
-            {better && <p className={styles.cardNote}>{ue.best!.name} is stronger here: a handover candidate.</p>}
+            {cfg && (cfg.enabled
+              ? <p className={styles.cardNote}>{cfg.event === 'A3'
+                ? `Handover on: measuring under ${cfg.a2Threshold} dBm (A2); handed over once a neighbour is ${cfg.a3Offset} dB better (A3, ±${cfg.hysteresis} dB hysteresis) for ${cfg.timeToTrigger} ms.`
+                : `Handover on: measuring under ${cfg.a2Threshold} dBm (A2); handed over once this one is under ${cfg.a5Threshold1} dBm and a neighbour over ${cfg.a5Threshold2} dBm (A5, ±${cfg.hysteresis} dB hysteresis) for ${cfg.timeToTrigger} ms.`}</p>
+              : better && <p className={styles.cardNote}>{ue.best!.name} is stronger here. Turn handover on (Layers panel) to hand UEs over as they move.</p>)}
+            {ue.rsrp !== undefined && ue.rsrp < Q_RXLEVMIN && <p className={styles.cardNote}>Out of coverage (under q-RxLevMin {Q_RXLEVMIN} dBm). It stays attached: fru-lab never detaches a UE for its signal.</p>}
           </div>
         )
       })()}
@@ -442,7 +515,7 @@ export default function TwinView({ selectedId, onSelect, onOpen }: Props) {
         <span><i className={styles.ok} /> UE ready</span>
         <span><i className={styles.wait} /> connecting</span>
         <span><i className={styles.bad} /> failed</span>
-        <span className={styles.hint}>faded UE: under 1% signal</span>
+        <span className={styles.hint}>faded UE: under {Q_RXLEVMIN} dBm</span>
         <label className={styles.scale}>1 cell = <NumberInput min={1} max={100000} value={scale} onChange={setScale} aria-label="Metres per grid cell" /> m</label>
       </div>
       <div className={styles.tools} data-no-pan>
