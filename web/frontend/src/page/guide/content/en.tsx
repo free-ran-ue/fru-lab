@@ -1,27 +1,30 @@
 import styles from '../guide.module.css'
 import { B, Careful, Shot, Steps, Tip, Where, type GuideContent } from '../parts'
-import imgAddresses from '../img/addresses.webp'
-import imgCores from '../img/cores.webp'
-import imgEvents from '../img/events.webp'
-import imgEventsHandover from '../img/events-handover.webp'
-import imgFree5gc from '../img/free5gc.webp'
-import imgGnbConfig from '../img/gnb-config.webp'
-import imgGnbNew from '../img/gnb-new.webp'
-import imgGnbs from '../img/gnbs.webp'
-import imgImages from '../img/images.webp'
-import imgOverview from '../img/overview.webp'
-import imgSubscriberNew from '../img/subscriber-new.webp'
-import imgSubscribers from '../img/subscribers.webp'
-import imgTeardown from '../img/teardown.webp'
-import imgTerminal from '../img/terminal.webp'
-import imgTerminalSplit from '../img/terminal-split.webp'
-import imgTwin from '../img/twin.webp'
-import imgTwinAfter from '../img/twin-after.webp'
-import imgTwinHandingOver from '../img/twin-handing-over.webp'
-import imgTwinMeasuring from '../img/twin-measuring.webp'
-import imgTwinSettings from '../img/twin-settings.webp'
-import imgUeDeployMenu from '../img/ue-deploy-menu.webp'
-import imgUeNew from '../img/ue-new.webp'
+import imgAddresses from '../img/en/addresses.webp'
+import imgCoreExternalForm from '../img/en/core-external-form.webp'
+import imgGnbExternalForm from '../img/en/gnb-external-form.webp'
+import imgLanguage from '../img/en/language.webp'
+import imgCores from '../img/en/cores.webp'
+import imgEvents from '../img/en/events.webp'
+import imgEventsHandover from '../img/en/events-handover.webp'
+import imgFree5gc from '../img/en/free5gc.webp'
+import imgGnbConfig from '../img/en/gnb-config.webp'
+import imgGnbNew from '../img/en/gnb-new.webp'
+import imgGnbs from '../img/en/gnbs.webp'
+import imgImages from '../img/en/images.webp'
+import imgOverview from '../img/en/overview.webp'
+import imgSubscriberNew from '../img/en/subscriber-new.webp'
+import imgSubscribers from '../img/en/subscribers.webp'
+import imgTeardown from '../img/en/teardown.webp'
+import imgTerminal from '../img/en/terminal.webp'
+import imgTerminalSplit from '../img/en/terminal-split.webp'
+import imgTwin from '../img/en/twin.webp'
+import imgTwinAfter from '../img/en/twin-after.webp'
+import imgTwinHandingOver from '../img/en/twin-handing-over.webp'
+import imgTwinMeasuring from '../img/en/twin-measuring.webp'
+import imgTwinSettings from '../img/en/twin-settings.webp'
+import imgUeDeployMenu from '../img/en/ue-deploy-menu.webp'
+import imgUeNew from '../img/en/ue-new.webp'
 
 // The guide in English. zh-TW.tsx is the same guide in Traditional Chinese
 // and must keep the same chapter ids. The button chips (<B>) quote the UI's
@@ -87,6 +90,8 @@ const en: GuideContent = {
             <dt>Slice (SST / SD)</dt><dd>A virtual network inside the network. A UE and its gNB must be on the same slice.</dd>
             <dt>RSRP</dt><dd>How strong the signal is, in dBm. Always negative: −80 is great, −100 is weak, −124 is no signal.</dd>
             <dt>Handover</dt><dd>Moving a phone from one tower to another without dropping it, like when you drive down a road.</dd>
+            <dt>Network interface</dt><dd>A network card of this computer, like <code>ens18</code> or <code>eth0</code>: the plug a network cable (or a virtual one) goes into.</dd>
+            <dt>Prefix length</dt><dd>The <code>/24</code> after an address: how big its network is. <code>192.168.20.10/24</code> means "address .10 in the network 192.168.20.0 – 192.168.20.255". Use the same one as the other machines on that network.</dd>
           </dl>
         </>
       ),
@@ -96,8 +101,19 @@ const en: GuideContent = {
       title: 'Before you start',
       body: (
         <>
+          <h3>Start fru-lab</h3>
+          <p>Docker must be running on this computer. Then start fru-lab one of two ways (pick one, never both):</p>
+          <ul>
+            <li><b>From the source</b>: in the fru-lab folder, run <code>make</code> once to build it, then <code>make run</code>. Stop it with Ctrl+C.</li>
+            <li><b>As a container</b>: in the <code>docker</code> folder, run <code>docker compose up -d</code>. Stop it with <code>docker compose down</code>.</li>
+          </ul>
+          <p>Open <code>http://&lt;this computer's address&gt;:8888</code> in a browser and sign in with the account in fru-lab's <code>config.yaml</code> (<code>admin</code> / <code>frulab</code> unless someone changed it).</p>
+          <h3>Pick your language</h3>
+          <p>The button at the bottom of the menu switches between English and 中文 (also at the top right of the sign-in page). fru-lab remembers your choice.</p>
+          <Shot src={imgLanguage} alt="The language button at the bottom of the menu" marks={[<>Press it to switch the whole app to the other language.</>]} />
+          <h3>Check the images</h3>
           <Steps>
-            <li>Docker must be running on this computer. If the status at the top right says the API is down, fru-lab itself is not running.</li>
+            <li>If the status at the top right says the API is down, fru-lab itself is not running.</li>
             <li>Open <Where path={['Tools', 'Images']} to="/images" />. Every image should say <b>PULLED</b>. If any is missing, press <B>Pull missing</B> at the top and wait. The first pull can take a few minutes.
               <Shot src={imgImages} alt="The Images page listing every Docker image fru-lab uses" marks={[
                 <><B>Pull missing</B> downloads every image that is not on this computer yet.</>,
@@ -107,7 +123,7 @@ const en: GuideContent = {
             </li>
             <li>That's it. You are ready.</li>
           </Steps>
-          <Careful>Never start a second copy of fru-lab on the same computer. When any copy stops (Ctrl+C), it stops <b>every</b> lab container on the machine, including the ones the other copy started.</Careful>
+          <Careful>Never start a second copy of fru-lab on the same computer (for example <code>make run</code> while the container runs). When any copy stops, it stops <b>every</b> lab container on the machine, including the ones the other copy started. Even a copy that fails to start, because the first one already uses port 8888, does this when it exits.</Careful>
         </>
       ),
     },
@@ -259,13 +275,48 @@ const en: GuideContent = {
       title: 'More than one core',
       body: (
         <>
-          <p>Open <Where path={['Core Network']} to="/core-network" /> and press <B>+ Add network</B>. Two kinds:</p>
-          <ul>
-            <li><b>free5GC</b>: a second, separate free5GC on this computer. fru-lab picks all its addresses. Press <B>Deploy ▾</B> on its row to start it. It has its own Subscribers.</li>
-            <li><b>External</b>: a core that runs somewhere else. You type its N2 address (AMF) and N3 address (UPF), and pick the network interface of this computer that reaches each. Press <B>Enable</B> to use it. A gNB on it needs its own N2 address (and optionally N3), typed with the prefix length, like <code>192.168.20.10/24</code>: fru-lab plugs the gNB into that interface's network at that address, like a separate machine on the LAN. Its UEs, API and Xn stay on fru-lab's own networks.</li>
-          </ul>
+          <p>Open <Where path={['Core Network']} to="/core-network" /> and press <B>+ Add network</B>. There are two kinds.</p>
+          <Shot src={imgCores} alt="The Core Network list with its + Add network button" marks={[<><B>+ Add network</B>: a new core.</>]} />
+          <h3>A second free5GC on this computer</h3>
+          <p>Pick the kind <b>free5GC</b> and give it a name. fru-lab picks all its addresses. Press <B>Deploy ▾</B> on its row to start it. It has its own Subscribers, and its gNBs are on its own network.</p>
+          <h3>A core somewhere else (external core)</h3>
+          <p>For a 5G core that runs on another machine. The gNBs stay here and connect to it through a network card of this computer.</p>
+          <Steps>
+            <li>Pick the kind <b>External core</b> and give it a name.</li>
+            <li>Type the core's <b>N2 IP</b> (its AMF) and pick the <b>N2 interface</b>: the network card of this computer that reaches that address.</li>
+            <li>Type its <b>N3 IP</b> (its UPF) and pick the <b>N3 interface</b> the same way. It is often the same card.</li>
+            <li>Press <B>Add network</B>, then <B>Enable</B> on its row.</li>
+          </Steps>
+          <Shot src={imgCoreExternalForm} alt="The new external core form" marks={[
+            <>The kind: <b>External core</b>.</>,
+            <>The core's AMF address (N2).</>,
+            <>The network card that reaches the AMF. The list shows this computer's cards.</>,
+            <>The core's UPF address (N3).</>,
+            <>The network card that reaches the UPF.</>,
+            <><B>Add network</B> saves it.</>,
+          ]} />
+          <h3>A gNB on the external core</h3>
+          <Steps>
+            <li>On <Where path={['free-ran (gNB)']} to="/free-ran" />, press <B>+ New</B> and pick the external core as its core network. Its N2 / N3 interfaces come from the core.</li>
+            <li>Type the gNB's own <b>N2 address</b>, <b>with its prefix length</b>, like <code>192.168.20.10/24</code>. It must be a free address on that card's network: not this computer's own address, and not one another machine uses.</li>
+            <li>Type an <b>N3 address</b> only if N3 goes somewhere else; empty means the same address as N2.</li>
+            <li><B>Save profile</B>, then <B>Deploy ▾</B>.</li>
+          </Steps>
+          <Shot src={imgGnbExternalForm} alt="A gNB profile on an external core with its own N2 and N3 addresses" marks={[
+            <>The external core it belongs to.</>,
+            <>The gNB's own N2 address, with its prefix length.</>,
+            <>Its own N3 address (or empty for the N2 one).</>,
+          ]} />
+          <p>What happens: fru-lab plugs the gNB into that card's network at the address you typed, with a network card (MAC address) of its own, as if another machine were plugged into the same LAN. The AMF and UPF see it at those addresses. Everything else, its UEs, its API and Xn, stays on fru-lab's own networks.</p>
+          <Careful>
+            <ul>
+              <li><b>On a virtual machine</b> (a card named like <code>ens18</code> usually is one), the virtualization platform must allow extra MAC addresses on that card (often called promiscuous mode or MAC spoofing), or the gNB's packets are dropped.</li>
+              <li>This computer itself cannot ping the gNB's N2 / N3 address. That is normal for this kind of network; the AMF and other machines can.</li>
+              <li>The AMF should be on the same network as the gNB's N2 address. If it is not, the gNB goes through this computer's default gateway on that card.</li>
+              <li>N2 uses SCTP: run <code>sudo modprobe sctp</code> once on this computer if the gNB cannot connect.</li>
+            </ul>
+          </Careful>
           <p>When you create a gNB profile, you choose which core it belongs to. A UE follows its gNB.</p>
-          <Shot src={imgCores} alt="The Core Network list: free5GC and a second free5GC called free6GC, both running">Two cores running side by side: the lab's free5GC and a second free5GC named free6GC, each with its own addresses and two gNBs.</Shot>
         </>
       ),
     },
@@ -342,8 +393,8 @@ const en: GuideContent = {
           <Shot src={imgTwinMeasuring} alt="The UE dragged away from its gNB: measuring, with a dashed line to its target">Dragged away from its gNB, the UE's signal fell under the A2 threshold. Radio state is <b>measuring</b> and the other gNB is the <b>Target</b> (the dashed line).</Shot>
           <Shot src={imgTwinHandingOver} alt="The UE closer to the target: A3 held for 320 ms, handing over">Closer to the target, it is now clearly stronger (here −92.5 against −97.8 dBm), so A3 holds and its counter runs: <b>A3 entered 1400 / 2560 ms</b>. If the UE stays put until the counter reaches the time-to-trigger, the handover starts; if the target gets weaker first, the counter starts over. (This picture uses a 2560 ms time-to-trigger so the counter can be seen; the default 320 ms is over in a blink.)</Shot>
           <Shot src={imgTwinAfter} alt="After the handover: the UE served by the new gNB" marks={[
-            <>The card now says <b>Serving gNB: free5gc-gnb-2</b>, signal good, radio state connected.</>,
-            <>The event: <i>Handed over from free5gc-gnb-1 to free5gc-gnb-2</i>.</>,
+            <>The card's <b>Serving gNB</b> is now the other gNB, the signal is good again and the radio state is connected.</>,
+            <>The event: <i>Handed over from … to …</i>, from its old gNB to the new one.</>,
           ]} />
           <Shot src={imgEventsHandover} alt="The Events page filtered to the handover">The whole story in <b>Events</b> (search "hand"): A3 held, handover triggered, the target gNB accepts the UE over Xn, the UE gets the handover command and completes it, fru-lab records the new gNB. The UE kept its IP address and its internet connection the whole time.</Shot>
           <h3>The settings, in plain words</h3>
@@ -387,6 +438,10 @@ const en: GuideContent = {
             <dd>Use <code>ping -I ueTun0 …</code>: without <code>-I ueTun0</code> the ping does not go through the lab. Check the core's UPF is green.</dd>
             <dt>The gNB does not connect to the core.</dt>
             <dd>Events says <i>Cannot reach the AMF</i>. Is the core running? For an external core: is its N2 address right and reachable from this computer?</dd>
+            <dt>A gNB on an external core does not connect.</dt>
+            <dd>Check, in this order: the core is <b>enabled</b>; the gNB's N2 address has its prefix length and is free on that network; on a VM, extra MAC addresses are allowed on the card; <code>sudo modprobe sctp</code> was run; the AMF accepts this gNB (its PLMN, TAC and slice match the core's). Remember this computer itself cannot ping the gNB's address.</dd>
+            <dt>"… is the host's own address" or "… on one network".</dt>
+            <dd>The gNB's address must be its own, not one this computer has. And N2 and N3 on the same card and network must be the same address: leave N3 empty.</dd>
             <dt>A form says a value is taken.</dt>
             <dd>Another profile uses that name / ID / IMSI. Press the suggested value next to the message.</dd>
             <dt>Handover failed.</dt>
@@ -407,7 +462,7 @@ const en: GuideContent = {
           <li><B>Tear down</B> on the Overview stops every UE, then every gNB, then every core. It asks first:
             <Shot src={imgTeardown} alt="The Tear down confirmation" />
           </li>
-          <li>Stopping fru-lab itself (Ctrl+C in its window) also stops the whole lab and removes its networks. Your profiles, core networks and settings are saved and come back next time.</li>
+          <li>Stopping fru-lab itself (Ctrl+C for <code>make run</code>, <code>docker compose down</code> for the container) also stops the whole lab and removes its networks. Your profiles, core networks and settings are saved and come back next time.</li>
         </ul>
       ),
     },
