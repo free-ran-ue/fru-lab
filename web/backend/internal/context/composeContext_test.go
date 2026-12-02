@@ -141,6 +141,35 @@ func TestUeUpFailureTakesTheInstanceDown(t *testing.T) {
 	}
 }
 
+// A UE whose profile is deleted is forgotten: its project is taken down and
+// its dir removed, so it is no longer listed as a UE with no profile.
+func TestRemoveUeInstanceForgetsIt(t *testing.T) {
+	fake := &fakeCompose{}
+	c := newTestCompose(t, fake)
+	const id = "imsi-208930000000001"
+	if err := c.UpUe(context.Background(), id, &UeInstanceConfig{
+		Mcc: "208", Mnc: "93", Msin: "0000000001", PermanentKey: "k", OpValue: "o", Amf: "8000", Sqn: "0", Dnn: "internet", Sst: "1", Sd: "010203", RanIp: "10.0.2.2",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DownUe(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if ids, _ := c.ListUeInstances(); len(ids) != 1 {
+		t.Fatalf("a stopped UE stays listed (as stopped); got %v", ids)
+	}
+	if err := c.RemoveUeInstance(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if ids, _ := c.ListUeInstances(); len(ids) != 0 {
+		t.Fatalf("instances %v after remove; want none", ids)
+	}
+	// one never deployed (or already removed) is a no-op
+	if err := c.RemoveUeInstance(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Shutdown tears down UE instances first, then the profile gNBs, the gNBs
 // older versions deployed, then the free5gc core networks, then the lab
 // core, and leaves projects that are not fru-lab's alone.

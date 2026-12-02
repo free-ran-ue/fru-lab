@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -226,16 +227,38 @@ func (p *Processor) SaveGnbProfile(id string, prof *model.GnbProfile) (*model.Gn
 	return prof, nil
 }
 
-// DeleteGnbProfile removes a gNB profile and releases its gNB's IPAM
-// leases (which it kept while stopped, to get the same addresses back).
-func (p *Processor) DeleteGnbProfile(id string) *model.ErrorDetail {
+// DeleteGnbProfile removes a gNB profile, forgets its gNB instance (what is
+// left of its compose project, its working dir and macvlan networks, which
+// would otherwise keep it listed as a stopped gNB with no profile) and
+// releases its IPAM leases (which it kept while stopped, to get the same
+// addresses back). A running gNB must be stopped first.
+func (p *Processor) DeleteGnbProfile(ctx context.Context, id string) *model.ErrorDetail {
+	if !reProfileID.MatchString(id) {
+		if err := p.FlContext.DeleteGnbProfile(id); err != nil {
+			return internal(err)
+		}
+		return nil
+	}
+	target := flctx.GnbInstanceTarget(id)
+	unlock := p.FlContext.LockGnbDeploys()
+	defer unlock()
+	if running, err := p.isTargetRunning(ctx, target); err != nil {
+		return internal(err)
+	} else if running {
+		return conflict("gNB %s is running; stop it first", target)
+	}
 	if err := p.FlContext.DeleteGnbProfile(id); err != nil {
 		return internal(err)
 	}
-	if reProfileID.MatchString(id) {
-		if err := p.FlContext.IpamReleaseOwner(flctx.GnbInstanceTarget(id)); err != nil {
-			p.ProcLog.Warnf("Failed to release the addresses of gNB profile %s: %v", id, err)
+	if ids, err := p.FlContext.ListGnbInstances(); err != nil {
+		p.ProcLog.Warnf("Failed to list gNB instances while deleting profile %s: %v", id, err)
+	} else if slices.Contains(ids, id) {
+		if err := p.FlContext.DownGnbInstance(ctx, id); err != nil {
+			p.ProcLog.Warnf("Failed to remove %s of deleted profile %s: %v", target, id, err)
 		}
+	}
+	if err := p.FlContext.IpamReleaseOwner(target); err != nil {
+		p.ProcLog.Warnf("Failed to release the addresses of gNB profile %s: %v", id, err)
 	}
 	return nil
 }
@@ -393,9 +416,41 @@ func (p *Processor) SaveUeProfile(id string, prof *model.UeProfile) (*model.UePr
 	return prof, nil
 }
 
-func (p *Processor) DeleteUeProfile(id string) *model.ErrorDetail {
+// DeleteUeProfile removes a UE profile and forgets its UE instance (its
+// stopped container and working dir), which would otherwise stay listed as
+// a UE with no profile. A running UE must be stopped first; an instance
+// another profile still maps to (same IMSI) is kept.
+func (p *Processor) DeleteUeProfile(ctx context.Context, id string) *model.ErrorDetail {
+	prof, err := p.FlContext.GetUeProfile(id)
+	if err != nil {
+		return internal(err)
+	}
+	instance := ""
+	if prof != nil {
+		instance = UeInstanceID(prof)
+		if running, err := p.ueRunning(ctx, instance); err != nil {
+			return internal(err)
+		} else if running {
+			return conflict("UE %s (%s) is running; stop it first", prof.Name, instance)
+		}
+		all, err := p.FlContext.ListUeProfiles()
+		if err != nil {
+			return internal(err)
+		}
+		for _, o := range all {
+			if o.ID != id && UeInstanceID(&o) == instance {
+				instance = ""
+				break
+			}
+		}
+	}
 	if err := p.FlContext.DeleteUeProfile(id); err != nil {
 		return internal(err)
+	}
+	if instance != "" {
+		if err := p.FlContext.RemoveUeInstance(ctx, instance); err != nil {
+			p.ProcLog.Warnf("Failed to remove UE instance %s of deleted profile %s: %v", instance, id, err)
+		}
 	}
 	return nil
 }
