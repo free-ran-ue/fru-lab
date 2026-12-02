@@ -54,6 +54,8 @@ const GNB: Rule[] = [
   { re: /UE (imsi-\d+) initialized/, level: 'info', text: (m) => say('ueAttached', { ue: m[1] }), ue: (m) => ({ id: m[1] }) },
   { re: /UE (imsi-\d+) handed over to target gNB/, level: 'ok', text: (m) => say('handedOver', { ue: m[1] }), ue: (m) => ({ id: m[1] }) },
   { re: /Accepted Xn handover request of UE (imsi-\d+)/, level: 'info', text: (m) => say('acceptedXn', { ue: m[1] }), ue: (m) => ({ id: m[1] }) },
+  { re: /Accepted N2 handover request of UE (imsi-\d+)/, level: 'info', text: (m) => say('acceptedN2', { ue: m[1] }), ue: (m) => ({ id: m[1] }) },
+  { re: /Sent handover notify of UE (imsi-\d+) to AMF/, level: 'info', text: (m) => say('hoNotify', { ue: m[1] }), ue: (m) => ({ id: m[1] }) },
   { re: /UE (imsi-\d+) PDU session establishment completed/, level: 'ok', text: (m) => say('pduResources', { ue: m[1] }), ue: (m) => ({ id: m[1] }) },
 ]
 
@@ -62,6 +64,9 @@ const UE: Rule[] = [
   { re: /Received handover command/, level: 'info', text: () => say('hoCommand') },
   { re: /Handover to RAN (\S+) completed/, level: 'ok', text: (m) => say('hoDone', { ip: m[1] }) },
   { re: /Error handle handover command: (.*)/, level: 'error', text: (m) => say('hoFailed', { error: m[1] }) },
+  { re: /TAI (\S+) is not in the registration area/, level: 'info', text: (m) => say('mruNeeded', { tai: m[1] }) },
+  { re: /Mobility registration update finished/, level: 'ok', text: () => say('mruDone') },
+  { re: /Error mobility registration update: (.*)/, level: 'error', text: (m) => say('mruFailed', { error: m[1] }) },
   { re: /UE Registration finished/, level: 'ok', text: () => say('registered'), ue: (_m, s) => ({ id: ueOf(s), stage: 'registered' }) },
   { re: /PDU session UE IP: (\S+)/, level: 'ok', text: (m) => say('pduUp', { ip: m[1] }), ue: (m, s) => ({ id: ueOf(s), stage: 'pdu', ip: m[1] }) },
   { re: /UE tunnel device setup as (\S+)/, level: 'info', text: (m) => say('tunnelUp', { tun: m[1] }), ue: (m, s) => ({ id: ueOf(s), tun: m[1] }) },

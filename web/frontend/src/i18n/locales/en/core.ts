@@ -18,6 +18,7 @@ const core = {
   // CoreNetworksPage: the list and the detail beside it
   list: {
     addNetwork: '+ Add network',
+    group: '5GC group',
     empty: 'No core networks.',
     listLabel: 'Core network list',
     detailLabel: 'Core network detail',
@@ -119,6 +120,13 @@ const core = {
     remove: 'Remove',
     needOne: 'A core needs at least one',
     addDn: '+ Data network',
+    group: '5GC group',
+    groupHint: 'optional. Cores with the same group are AMFs of one 5GC: handover moves UEs between their gNBs over N2 (inter-AMF). None: a core of its own. Pick a group in use, or type a new name and press Enter',
+    badGroup: '1-32 letters, digits, dots, dashes or underscores',
+    groupNone: 'none',
+    groupAdd: 'Add “{{name}}”',
+    groupPlaceholder: 'pick, or type a new one + Enter',
+    groupNoMatch: 'no such group',
   },
 }
 

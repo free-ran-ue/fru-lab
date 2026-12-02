@@ -179,3 +179,65 @@ func TestSameCell(t *testing.T) {
 		t.Error("not itself")
 	}
 }
+
+func TestHandoverVia(t *testing.T) {
+	ext := func(target, core, group string) radioGnb {
+		return radioGnb{
+			runningGnb: runningGnb{Target: target, Core: model.GnbCoreExternal, CoreNetwork: core, Sd: ""},
+			plmn:       "00101", group: group,
+		}
+	}
+	a := ext("gnb-a", "core-1", "saviah")
+
+	if via := handoverVia(a, ext("gnb-b", "core-1", "saviah")); via != handoverXn {
+		t.Errorf("same core: %q, want Xn", via)
+	}
+	if via := handoverVia(a, ext("gnb-b", "core-2", "saviah")); via != handoverN2 {
+		t.Errorf("another AMF of the same 5GC: %q, want N2", via)
+	}
+	if via := handoverVia(a, ext("gnb-b", "core-2", "other")); via != "" {
+		t.Errorf("another 5GC: %q, want none", via)
+	}
+	if via := handoverVia(ext("gnb-a", "core-1", ""), ext("gnb-b", "core-2", "")); via != "" {
+		t.Errorf("cores without a group: %q, want none", via)
+	}
+	otherSlice := ext("gnb-b", "core-2", "saviah")
+	otherSlice.Sd = "010203"
+	if via := handoverVia(a, otherSlice); via != "" {
+		t.Errorf("another slice: %q, want none", via)
+	}
+	otherPlmn := ext("gnb-b", "core-2", "saviah")
+	otherPlmn.plmn = "20893"
+	if via := handoverVia(a, otherPlmn); via != "" {
+		t.Errorf("another PLMN: %q, want none", via)
+	}
+	samecorePlmn := ext("gnb-b", "core-1", "saviah")
+	samecorePlmn.plmn = "20893"
+	if via := handoverVia(a, samecorePlmn); via != "" {
+		t.Errorf("another PLMN on the same core: %q, want none", via)
+	}
+	lab := radioGnb{runningGnb: runningGnb{Target: "gnb-l", Core: model.GnbCoreLab}, plmn: "00101", group: "saviah"}
+	if via := handoverVia(a, lab); via != "" {
+		t.Errorf("external to the lab free5GC: %q, want none", via)
+	}
+	if via := handoverVia(a, a); via != "" {
+		t.Errorf("itself: %q, want none", via)
+	}
+}
+
+func TestParseGnbInfo(t *testing.T) {
+	// an answer of free-ran-ue's GET /api/gnb/info
+	body := []byte(`{"message":"Get gNB info successful","gnbInfo":{"gnbId":"000319","gnbName":"gNB","plmnId":"00101","tac":"000002",` +
+		`"snssai":{"sst":"1","sd":""},"ranUeList":[],"xnUeList":[],"xnInterface":{"enable":true,"listenIp":"10.0.132.20","listenPort":31415}}}`)
+	info, err := parseGnbInfo(body)
+	if err != nil || info.GnbId != "000319" || info.Tac != "000002" {
+		t.Fatalf("gNB ID %q, TAC %q, err %v; want 000319, 000002", info.GnbId, info.Tac, err)
+	}
+	// an image before N2 handover does not tell its TAC
+	if _, err := parseGnbInfo([]byte(`{"message":"ok","gnbInfo":{"gnbId":"000319"}}`)); err == nil {
+		t.Error("a gNB info without a TAC was accepted")
+	}
+	if _, err := parseGnbInfo([]byte(`not json`)); err == nil {
+		t.Error("a broken answer was accepted")
+	}
+}

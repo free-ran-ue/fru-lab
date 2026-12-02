@@ -63,7 +63,7 @@ const twin = {
   },
   handover: {
     title: 'Handover',
-    switchTitle: 'fru-lab hands UEs over between gNBs of the same core as they move on the map',
+    switchTitle: 'fru-lab hands UEs over between gNBs of the same core (Xn), or of cores in the same 5GC group (N2, inter-AMF), as they move on the map',
     on: 'on',
     off: 'off',
     hideSettings: 'hide settings',

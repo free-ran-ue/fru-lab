@@ -41,6 +41,8 @@ export default function CoreNetworksPage() {
   const pick = (id: string) => { setAdding(false); setParams({ core: id }, { replace: true }) }
   // the gNBs attached to a core: the lab one's without one
   const gnbsOn = lab.gnbsOnCore
+  // the 5GC groups the cores other than `id` use
+  const groupsBut = (id?: string) => [...new Set(networks.filter((n) => n.id !== id && n.group).map((n) => n.group!))]
   const free5gcCore = (n?: CoreNetwork): LabCore | undefined => (n && isFree5gcCore(n) ? lab.free5gcCores.find((c) => c.id === n.id) : undefined)
 
   async function onSave(n: CoreNetwork) {
@@ -129,16 +131,16 @@ export default function CoreNetworksPage() {
   const list = (
     <ItemList
       label={tc('word.coreNetworks')}
-      columns={[tc('word.name'), 'N2 (AMF)', 'N3 (UPF)', 'DNs', 'gNBs']}
-      template="minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 3rem"
+      columns={[tc('word.name'), t('list.group'), 'N2 (AMF)', 'N3 (UPF)', 'DNs', 'gNBs']}
+      template="minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 3rem"
       rows={[
-        { id: LAB_ID, status: coreStatus, cells: [lab.labCore.name, lab.labCore.n2Ip, lab.labCore.n3Ip, lab.labCore.dns.map((d) => d.name).join(', '), gnbsOn().length], action: labAction },
+        { id: LAB_ID, status: coreStatus, cells: [lab.labCore.name, '—', lab.labCore.n2Ip, lab.labCore.n3Ip, lab.labCore.dns.map((d) => d.name).join(', '), gnbsOn().length], action: labAction },
         ...networks.map((n) => {
           const c = free5gcCore(n)
           return {
             id: n.id ?? '',
             status: c ? c.status : n.enabled ? 'running' as const : 'stopped' as const,
-            cells: [n.name, n.n2Ip || '—', n.n3Ip || '—', n.dns.map((d) => d.name).join(', '), gnbsOn(n).length],
+            cells: [n.name, n.group || '—', n.n2Ip || '—', n.n3Ip || '—', n.dns.map((d) => d.name).join(', '), gnbsOn(n).length],
             action: c ? coreAction(c) : extAction(n),
           }
         }),
@@ -156,7 +158,7 @@ export default function CoreNetworksPage() {
     detail = (
       <>
         <DetailHeader icon="core" name={t('list.newName')} sub={t('list.newSub')} actions={<Button small onClick={() => setAdding(false)}>{tc('action.cancel')}</Button>} />
-        <CoreNetworkForm value={NEW_CORE} takenNames={networks.map((n) => n.name)} onSave={onSave} />
+        <CoreNetworkForm value={NEW_CORE} takenNames={networks.map((n) => n.name)} groups={groupsBut()} onSave={onSave} />
       </>
     )
   } else if (selected && free5gcCore(selected)) {
@@ -177,7 +179,7 @@ export default function CoreNetworksPage() {
             </>
           )}
         />
-        <CoreNetworkForm key={selected.id} value={selected} takenNames={networks.filter((n) => n.id !== selected.id).map((n) => n.name)} onSave={onSave} />
+        <CoreNetworkForm key={selected.id} value={selected} takenNames={networks.filter((n) => n.id !== selected.id).map((n) => n.name)} groups={groupsBut(selected.id)} onSave={onSave} />
       </>
     )
   } else if (selected) {
@@ -197,7 +199,7 @@ export default function CoreNetworksPage() {
             </>
           )}
         />
-        <CoreNetworkForm key={selected.id} value={selected} takenNames={networks.filter((n) => n.id !== selected.id).map((n) => n.name)} onSave={onSave} />
+        <CoreNetworkForm key={selected.id} value={selected} takenNames={networks.filter((n) => n.id !== selected.id).map((n) => n.name)} groups={groupsBut(selected.id)} onSave={onSave} />
       </>
     )
   } else {

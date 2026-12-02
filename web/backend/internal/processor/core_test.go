@@ -265,3 +265,22 @@ func TestAssignExternalSlot(t *testing.T) {
 		t.Fatalf("update: %v slot %d", d, upd.Slot)
 	}
 }
+
+func TestNormalizeCoreNetworkGroup(t *testing.T) {
+	n := validCore()
+	n.Group = "  saviah  "
+	if d := normalizeCoreNetwork(&n); d != nil || n.Group != "saviah" {
+		t.Fatalf("valid group rejected or not trimmed: %v %q", d, n.Group)
+	}
+	for _, bad := range []string{"-saviah", "sav iah", "saviah/1", "a234567890123456789012345678901234"} {
+		n := validCore()
+		n.Group = bad
+		if normalizeCoreNetwork(&n) == nil {
+			t.Errorf("group %q accepted", bad)
+		}
+	}
+	f := model.CoreNetwork{Name: "second", Kind: model.CoreKindFree5gc, Group: "saviah"}
+	if d := normalizeCoreNetwork(&f); d != nil || f.Group != "" {
+		t.Errorf("a free5gc core is a 5GC of its own, got group %q (%v)", f.Group, d)
+	}
+}

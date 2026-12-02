@@ -2,6 +2,7 @@ import styles from '../guide.module.css'
 import { B, Careful, Shot, Steps, Tip, Where, type GuideContent } from '../parts'
 import imgAddresses from '../img/zh-TW/addresses.webp'
 import imgCoreExternalForm from '../img/zh-TW/core-external-form.webp'
+import imgCoreGroup from '../img/zh-TW/core-group.webp'
 import imgGnbExternalForm from '../img/zh-TW/gnb-external-form.webp'
 import imgLanguage from '../img/zh-TW/language.webp'
 import imgCores from '../img/zh-TW/cores.webp'
@@ -279,7 +280,7 @@ const zhTW: GuideContent = {
       body: (
         <>
           <p>打開 <Where path={['核網']} to="/core-network" />，按<B>+ 新增核網</B>。有兩種類型。</p>
-          <Shot src={imgCores} alt="核網列表和它的「+ 新增核網」按鈕" marks={[<><B>+ 新增核網</B>：新增一個核網。</>]} />
+          <Shot src={imgCores} alt="核網列表和它的「+ 新增核網」按鈕" marks={[<><B>+ 新增核網</B>：新增一個核網。</>, <>每個核網的 <b>5GC 群組</b>。群組相同的核網是同一套 5G 核網的不同 AMF。</>]} />
           <h3>這台電腦上的第二個 free5GC</h3>
           <p>類型選<b>本機上的 free5GC</b>，取個名字。fru-lab 會幫它選好所有位址。按它那一列的<B>部署 ▾</B>來啟動。它有自己的用戶，它的 gNB 也在它自己的網路上。</p>
           <h3>在別的地方的核網（外部核網）</h3>
@@ -288,6 +289,7 @@ const zhTW: GuideContent = {
             <li>類型選<b>外部核網</b>，取個名字。</li>
             <li>填核網的 <b>N2 IP</b>（它的 AMF），並選 <b>N2 介面</b>：這台電腦上能連到那個位址的網卡。</li>
             <li>用同樣方式填 <b>N3 IP</b>（它的 UPF）並選 <b>N3 介面</b>，通常和 N2 是同一張網卡。</li>
+            <li><b>5GC 群組</b>保持<i>無</i>，除非這個核網是你已加入的某套 5G 核網的另一個 AMF（見「換手」中的<i>在兩個 AMF 之間換手</i>）。</li>
             <li>按<B>新增核網</B>，再按它那一列的<B>啟用</B>。</li>
           </Steps>
           <Shot src={imgCoreExternalForm} alt="新增外部核網的表單" marks={[
@@ -296,6 +298,7 @@ const zhTW: GuideContent = {
             <>能連到 AMF 的網卡，清單裡是這台電腦的網卡。</>,
             <>核網 UPF 的位址（N3）。</>,
             <>能連到 UPF 的網卡。</>,
+            <><b>5GC 群組</b>。自成一套核網就保持<i>無</i>。</>,
             <><B>新增核網</B>：儲存。</>,
           ]} />
           <h3>接到外部核網的 gNB</h3>
@@ -367,7 +370,7 @@ const zhTW: GuideContent = {
           <p>開啟換手後，你在地圖上拖曳 UE 時，fru-lab 會持續觀察每個 UE 的訊號。當 UE 離開它的基地台、靠近另一個基地台時，fru-lab 會叫舊的基地台把 UE 交給新的基地台，而且是在 free-ran-ue 裡真的換手。</p>
           <h3>需要什麼</h3>
           <ul>
-            <li>兩個在<b>同一個核網</b>、<b>同一個切片</b>上執行的 gNB。不支援不同核網之間的換手。</li>
+            <li>兩個<b>同一個切片</b>的 gNB，在<b>同一個核網</b>上執行，或是在<b>同一個 5GC 群組</b>的兩個核網上執行（見下方的<i>在兩個 AMF 之間換手</i>）。不相干的核網之間無法換手。</li>
             <li>這兩個 gNB 必須是由這個版本的 fru-lab 部署的（它會打開基地台之間的連線，叫做 Xn）。如果它們在更新前就已經在執行，請停止後再部署一次。</li>
             <li>v2.6.1 或更新版本的 free-ran-ue 映像（<Where path={['工具', '映像']} to="/images" />）。</li>
           </ul>
@@ -400,6 +403,18 @@ const zhTW: GuideContent = {
             <>事件：<i>Handed over from … to …</i>（從原本的 gNB 換手到新的 gNB；這行事件由後端產生，目前是英文）。</>,
           ]} />
           <Shot src={imgEventsHandover} alt="篩選出這次換手的事件頁面">完整經過都在<b>事件</b>裡（搜尋「換手」）：A3 成立、觸發換手、目標 gNB 透過 Xn 接受 UE、UE 收到換手指令並完成、fru-lab 記錄新的 gNB。整個過程中，UE 都保留著它的 IP 位址和網路連線。</Shot>
+          <h3>在兩個 AMF 之間換手</h3>
+          <p>大型的 5G 核網可以有不只一個 AMF，也就是基地台連接的那個部分。在 fru-lab 裡，每個 AMF 都是一個獨立的核網（例如第一個 AMF 叫 <i>core-a</i>，第二個叫 <i>core-b</i>）。要讓 UE 在它們的基地台之間移動：</p>
+          <Steps>
+            <li>到<Where path={['核網']} to="/core-network" />，編輯這兩個核網，把 <b>5GC 群組</b>設成一樣的名稱，例如核網的名字。第一個核網：點欄位、輸入新名稱後按 <b>Enter</b>。第二個核網：點欄位，從清單選剛才的名稱。然後分別儲存。列表的 <b>5GC 群組</b>欄會顯示哪些核網是同一套。</li>
+            <li>在兩個核網的 gNB profile 裡設定不同的 <b>TAC</b>，這樣 UE 才知道自己移到了新的區域，並向新的 AMF 登記（mobility registration update）。</li>
+            <li>用支援 N2 換手的 free-ran-ue 映像，在兩個核網上各部署一個 gNB，再照上面的步驟試試看。</li>
+          </Steps>
+          <Shot src={imgCoreGroup} alt="展開的核網 5GC 群組欄位" marks={[
+            <>點欄位。在這裡輸入新的群組名稱，按 <b>Enter</b> 新增。</>,
+            <>其他核網已在用的群組，點一下就選取。</>,
+          ]} />
+          <p>同一個核網的基地台之間，由舊的基地台直接把 UE 交給新的基地台（Xn）。在兩個 AMF 之間則要經過核網（N2）：舊的 AMF 把 UE 交給新的 AMF。這時事件會顯示 <i>Handed over from … to … over N2 (inter-AMF)</i>。</p>
           <h3>設定項目白話說明</h3>
           <p>按換手下方的<B>量測設定</B>。預設值是真實網路常用的數值，你不需要動它們。</p>
           <dl className={styles.glossary}>

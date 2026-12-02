@@ -15,6 +15,7 @@ Name | Type | Description | Notes
 **n3Ip** | **string** | The UPF\&#39;s N3 address. Required for kind external; assigned for kind free5gc (10.0.(100+slot).5). | [optional] [default to undefined]
 **n3Interface** | **string** | The host interface that reaches n3Ip. | [optional] [default to undefined]
 **dns** | [**Array&lt;CoreDn&gt;**](CoreDn.md) |  | [default to undefined]
+**group** | **string** | Kind external - the 5GC this core belongs to. Cores with the same group are AMFs of one 5GC, so handover moves a UE between their gNBs over N2 (inter-AMF); within one core it stays Xn. Empty is a core of its own. 1-32 letters, digits, dots, dashes, underscores. Always empty for kind free5gc. | [optional] [default to undefined]
 **enabled** | **boolean** | Switched on, the core counts as part of the lab and the Overview draws it. | [optional] [default to undefined]
 **updatedAt** | **string** |  | [optional] [default to undefined]
 
@@ -34,6 +35,7 @@ const instance: CoreNetwork = {
     n3Ip,
     n3Interface,
     dns,
+    group,
     enabled,
     updatedAt,
 };

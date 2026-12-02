@@ -66,7 +66,7 @@ const twin: Dict<typeof en> = {
   },
   handover: {
     title: '換手',
-    switchTitle: 'UE 在地圖上移動時，fru-lab 會在同一核網的 gNB 之間換手',
+    switchTitle: 'UE 在地圖上移動時，fru-lab 會在同一核網的 gNB 之間換手（Xn），或在同一個 5GC 群組的核網之間換手（N2，跨 AMF）',
     on: '開',
     off: '關',
     hideSettings: '隱藏設定',

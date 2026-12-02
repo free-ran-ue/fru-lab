@@ -32,6 +32,9 @@ type CoreNetwork struct {
 	N3Ip           string   `json:"n3Ip"`
 	N3Interface    string   `json:"n3Interface,omitempty"`
 	Dns            []CoreDn `json:"dns"`
+	// external core: the 5GC it belongs to. Cores with the same group are AMFs of one 5GC, so a UE can be handed
+	// over between their gNBs over N2 (inter-AMF); "" for a core of its own
+	Group string `json:"group,omitempty"`
 	// switched on: the core counts as part of the lab (the Overview draws it)
 	Enabled bool `json:"enabled"`
 

@@ -27,14 +27,17 @@ import (
 // handover on, runs the measurement events a gNB would configure:
 //
 //  1. A2, the serving cell worse than the A2 threshold: neighbours are
-//     measured and the strongest other gNB on the same core (same core
-//     network and slice; never across cores) becomes the target; A2
-//     leaving (better than the threshold again) stops it;
+//     measured and the strongest of them becomes the target; A2 leaving
+//     (better than the threshold again) stops it. The neighbours are the
+//     other gNBs with the same slice and PLMN on the same core, and on the
+//     other cores of the same 5GC (core networks with the same group: its
+//     other AMFs); never on an unrelated core (see handoverVia);
 //  2. A3 (target offset better than serving) or A5 (serving worse than
 //     threshold1 and target better than threshold2), with hysteresis: once
 //     its entering condition has held for the time-to-trigger, the
-//     handover is triggered, the source gNB's API with the target's Xn
-//     listen address;
+//     handover is triggered: on the same core over Xn, the source gNB's
+//     API with the target's Xn listen address; on another AMF of the same
+//     5GC over N2, the source gNB's API with the target's gNB ID and TAC;
 //  3. on success the UE is recorded on the target.
 //
 // Every step is a radio event.
@@ -80,6 +83,10 @@ type ueTrack struct {
 type radioGnb struct {
 	runningGnb
 	radio model.GnbRadio
+	// its PLMN (MCC + MNC, from its profile) and the group of its core
+	// network (the 5GC its AMF belongs to)
+	plmn  string
+	group string
 }
 
 type radioManager struct {
@@ -293,11 +300,18 @@ func (p *Processor) refreshRadio() ([]radioGnb, map[string]string) {
 		defer r.mu.Unlock()
 		return r.cache, r.serving
 	}
+	groups := map[string]string{}
+	if cores, err := p.FlContext.ListCoreNetworks(); err == nil {
+		for _, n := range cores {
+			groups[n.ID] = n.Group
+		}
+	}
 	out := make([]radioGnb, 0, len(gnbs))
 	for _, g := range gnbs {
-		rg := radioGnb{runningGnb: g, radio: model.DefaultGnbRadio()}
+		rg := radioGnb{runningGnb: g, radio: model.DefaultGnbRadio(), group: groups[g.CoreNetwork]}
 		if prof, err := p.FlContext.GetGnbProfile(strings.TrimPrefix(g.Target, constant.GNB_INSTANCE_PREFIX)); err == nil && prof != nil {
 			rg.radio = model.RadioOf(prof)
+			rg.plmn = prof.Mcc + prof.Mnc
 		}
 		out = append(out, rg)
 	}
@@ -321,6 +335,33 @@ func sameCell(a, b runningGnb) bool {
 		return false
 	}
 	return a.CoreNetwork == b.CoreNetwork
+}
+
+// how a UE is handed over between two gNBs
+const (
+	handoverXn = "Xn"
+	handoverN2 = "N2"
+)
+
+// handoverVia tells how a UE on gNB a can be handed over to gNB b: over Xn
+// between gNBs of the same core (sameCell), over N2 between gNBs of two
+// external cores of the same 5GC (core networks with the same group, i.e.
+// two of its AMFs: an inter-AMF handover), and "" (not at all) between
+// unrelated cores. Both keep the slice and the PLMN.
+func handoverVia(a, b radioGnb) string {
+	if a.plmn != "" && b.plmn != "" && a.plmn != b.plmn {
+		return ""
+	}
+	if sameCell(a.runningGnb, b.runningGnb) {
+		return handoverXn
+	}
+	if a.Target == b.Target || a.Sd != b.Sd || a.group == "" || a.group != b.group {
+		return ""
+	}
+	if a.Core != model.GnbCoreExternal || b.Core != model.GnbCoreExternal || a.CoreNetwork == "" || b.CoreNetwork == "" {
+		return ""
+	}
+	return handoverN2
 }
 
 // evaluateRadio is one measurement period: every placed UE's RSRPs
@@ -376,7 +417,7 @@ func (p *Processor) evaluateRadio() {
 		st.Rsrp = measure(serving)
 		measured := map[string]bool{serving.Target: true}
 		for _, g := range gnbs {
-			if _, ok := r.gnbs[g.Target]; !ok || !sameCell(serving.runningGnb, g.runningGnb) {
+			if _, ok := r.gnbs[g.Target]; !ok || handoverVia(serving, g) == "" {
 				continue
 			}
 			measured[g.Target] = true
@@ -419,7 +460,8 @@ func (p *Processor) evaluateRadio() {
 			st.EnteringSince = &since
 		}
 		if trigger {
-			go p.handover(ue, serving.runningGnb, byTarget[t.target].runningGnb)
+			target := byTarget[t.target]
+			go p.handover(ue, serving.runningGnb, target.runningGnb, handoverVia(serving, target))
 		}
 		states[ue] = st
 	}
@@ -501,10 +543,19 @@ func (t *ueTrack) step(now time.Time, cfg model.HandoverConfig, rsrp float64, be
 	return true
 }
 
-// handover asks gNB from to hand UE ue over to gNB to over Xn, then
-// records where the UE is.
-func (p *Processor) handover(ue string, from, to runningGnb) {
-	err := p.callHandover(ue, from, to)
+// handover asks gNB from to hand UE ue over to gNB to, over Xn or N2
+// (via), then records where the UE is.
+func (p *Processor) handover(ue string, from, to runningGnb, via string) {
+	var err error
+	if via == handoverN2 {
+		err = p.callN2Handover(ue, from, to)
+	} else {
+		err = p.callHandover(ue, from, to)
+	}
+	over := " over " + via
+	if via == handoverN2 {
+		over += " (inter-AMF)"
+	}
 	r := p.radio
 	if err == nil {
 		if serr := p.FlContext.SetUeGnb(ue, to.Target, to.RanIp); serr != nil {
@@ -515,8 +566,8 @@ func (p *Processor) handover(ue string, from, to runningGnb) {
 	defer r.mu.Unlock()
 	t := r.tracks[ue]
 	if err != nil {
-		p.ProcLog.Warnf("Radio: handover of %s from %s to %s failed: %v", ue, from.Target, to.Target, err)
-		r.addEvent(ue, "error", fmt.Sprintf("Handover from %s to %s failed: %v", from.ProfileName, to.ProfileName, err))
+		p.ProcLog.Warnf("Radio: handover of %s from %s to %s%s failed: %v", ue, from.Target, to.Target, over, err)
+		r.addEvent(ue, "error", fmt.Sprintf("Handover from %s to %s%s failed: %v", from.ProfileName, to.ProfileName, over, err))
 		if t != nil {
 			t.state, t.holdUntil, t.enteringSince = model.RadioStateMeasuring, time.Now().Add(radioRetry), time.Time{}
 			t.failures++
@@ -526,8 +577,8 @@ func (p *Processor) handover(ue string, from, to runningGnb) {
 		}
 		return
 	}
-	p.ProcLog.Infof("Radio: %s handed over from %s to %s", ue, from.Target, to.Target)
-	r.addEvent(ue, "ok", fmt.Sprintf("Handed over from %s to %s", from.ProfileName, to.ProfileName))
+	p.ProcLog.Infof("Radio: %s handed over from %s to %s%s", ue, from.Target, to.Target, over)
+	r.addEvent(ue, "ok", fmt.Sprintf("Handed over from %s to %s%s", from.ProfileName, to.ProfileName, over))
 	if t != nil {
 		t.state, t.target, t.enteringSince, t.failures, t.holdUntil = model.RadioStateConnected, "", time.Time{}, 0, time.Now().Add(radioSettle)
 	}
@@ -567,6 +618,55 @@ func (p *Processor) callHandover(ue string, from, to runningGnb) error {
 		return fmt.Errorf("%s", gnbApiMessage(res))
 	}
 	return nil
+}
+
+// callN2Handover triggers the N2 handover of ue on gNB from towards gNB to,
+// a gNB on another AMF of the same 5GC: the target's gNB ID and TAC, as it
+// sent them in its NG setup, from its info API, then the source's N2
+// handover API with them. The AMFs find the target gNB from these.
+func (p *Processor) callN2Handover(ue string, from, to runningGnb) error {
+	if from.ApiIp == "" || to.ApiIp == "" {
+		return fmt.Errorf("the address of %s or %s is unknown", from.Target, to.Target)
+	}
+
+	res, err := util.SendHttpRequest(gnbApiUri(to, fruConstant.API_REQUEST_GNB_INFO), fruConstant.API_REQUEST_GNB_INFO_METHOD, nil, nil)
+	if err != nil {
+		return fmt.Errorf("target gNB API: %v", err)
+	}
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("target gNB API: %s", gnbApiMessage(res))
+	}
+	info, err := parseGnbInfo(res.Body)
+	if err != nil {
+		return fmt.Errorf("%s: %v", to.ProfileName, err)
+	}
+
+	body, err := json.Marshal(fruConsole.GnbUeN2HandoverRequest{Imsi: ue, TargetGnbId: info.GnbId, TargetTac: info.Tac})
+	if err != nil {
+		return err
+	}
+	res, err = util.SendHttpRequest(gnbApiUri(from, fruConstant.API_REQUEST_GNB_UE_N2_HANDOVER), fruConstant.API_REQUEST_GNB_UE_N2_HANDOVER_METHOD,
+		map[string]string{"Content-Type": fruConstant.APPLICATION_JSON}, body)
+	if err != nil {
+		return fmt.Errorf("source gNB API: %v", err)
+	}
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s", gnbApiMessage(res))
+	}
+	return nil
+}
+
+// parseGnbInfo is the gNB info in an answer of a gNB's info API; an error
+// when it does not tell the gNB ID and TAC (an image before N2 handover).
+func parseGnbInfo(body []byte) (fruConsole.GnbInfo, error) {
+	var res fruConsole.ConsoleGnbInfoResponse
+	if err := json.Unmarshal(body, &res); err != nil {
+		return fruConsole.GnbInfo{}, fmt.Errorf("cannot read the gNB info: %v", err)
+	}
+	if res.GnbInfo.GnbId == "" || res.GnbInfo.Tac == "" {
+		return fruConsole.GnbInfo{}, fmt.Errorf("the gNB does not tell its gNB ID and TAC; deploy it with a free-ran-ue image that supports N2 handover")
+	}
+	return res.GnbInfo, nil
 }
 
 // gnbApiUri is path on gNB g's free-ran-ue API.

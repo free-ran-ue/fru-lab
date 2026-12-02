@@ -2,6 +2,7 @@ import styles from '../guide.module.css'
 import { B, Careful, Shot, Steps, Tip, Where, type GuideContent } from '../parts'
 import imgAddresses from '../img/en/addresses.webp'
 import imgCoreExternalForm from '../img/en/core-external-form.webp'
+import imgCoreGroup from '../img/en/core-group.webp'
 import imgGnbExternalForm from '../img/en/gnb-external-form.webp'
 import imgLanguage from '../img/en/language.webp'
 import imgCores from '../img/en/cores.webp'
@@ -276,7 +277,7 @@ const en: GuideContent = {
       body: (
         <>
           <p>Open <Where path={['Core Network']} to="/core-network" /> and press <B>+ Add network</B>. There are two kinds.</p>
-          <Shot src={imgCores} alt="The Core Network list with its + Add network button" marks={[<><B>+ Add network</B>: a new core.</>]} />
+          <Shot src={imgCores} alt="The Core Network list with its + Add network button" marks={[<><B>+ Add network</B>: a new core.</>, <>The <b>5GC group</b> of each core. Cores with the same group are AMFs of one 5G core.</>]} />
           <h3>A second free5GC on this computer</h3>
           <p>Pick the kind <b>free5GC</b> and give it a name. fru-lab picks all its addresses. Press <B>Deploy ▾</B> on its row to start it. It has its own Subscribers, and its gNBs are on its own network.</p>
           <h3>A core somewhere else (external core)</h3>
@@ -285,6 +286,7 @@ const en: GuideContent = {
             <li>Pick the kind <b>External core</b> and give it a name.</li>
             <li>Type the core's <b>N2 IP</b> (its AMF) and pick the <b>N2 interface</b>: the network card of this computer that reaches that address.</li>
             <li>Type its <b>N3 IP</b> (its UPF) and pick the <b>N3 interface</b> the same way. It is often the same card.</li>
+            <li>Leave <b>5GC group</b> at <i>none</i>, unless this core is another AMF of a 5G core you already added (see <i>Between two AMFs</i> under Handover).</li>
             <li>Press <B>Add network</B>, then <B>Enable</B> on its row.</li>
           </Steps>
           <Shot src={imgCoreExternalForm} alt="The new external core form" marks={[
@@ -293,6 +295,7 @@ const en: GuideContent = {
             <>The network card that reaches the AMF. The list shows this computer's cards.</>,
             <>The core's UPF address (N3).</>,
             <>The network card that reaches the UPF.</>,
+            <>The <b>5GC group</b>. Leave it at <i>none</i> for a core of its own.</>,
             <><B>Add network</B> saves it.</>,
           ]} />
           <h3>A gNB on the external core</h3>
@@ -364,7 +367,7 @@ const en: GuideContent = {
           <p>With handover on, fru-lab watches every UE's signal while you drag it on the map. When the UE walks away from its tower and closer to another one, fru-lab tells the old tower to hand the UE over to the new one, for real, inside free-ran-ue.</p>
           <h3>What you need</h3>
           <ul>
-            <li>Two gNBs running on the <b>same core</b> and the <b>same slice</b>. Handover between different cores is not supported.</li>
+            <li>Two gNBs with the <b>same slice</b>, running on the <b>same core</b>, or on two cores of the <b>same 5GC group</b> (see <i>Between two AMFs</i> below). Handover between unrelated cores is not possible.</li>
             <li>The gNBs must have been deployed by this version of fru-lab (it switches on the link between towers, called Xn). If they were running before, stop and deploy them again.</li>
             <li>A free-ran-ue image of v2.6.1 or newer (<Where path={['Tools', 'Images']} to="/images" />).</li>
           </ul>
@@ -397,6 +400,18 @@ const en: GuideContent = {
             <>The event: <i>Handed over from … to …</i>, from its old gNB to the new one.</>,
           ]} />
           <Shot src={imgEventsHandover} alt="The Events page filtered to the handover">The whole story in <b>Events</b> (search "hand"): A3 held, handover triggered, the target gNB accepts the UE over Xn, the UE gets the handover command and completes it, fru-lab records the new gNB. The UE kept its IP address and its internet connection the whole time.</Shot>
+          <h3>Between two AMFs</h3>
+          <p>A big 5G core can have more than one AMF, the part the towers talk to. In fru-lab each AMF is its own core network (for example <i>core-a</i> for the first AMF and <i>core-b</i> for the second). To let UEs move between their towers:</p>
+          <Steps>
+            <li>In <Where path={['Core Network']} to="/core-network" />, edit both core networks and give them the same <b>5GC group</b>, for example the name of the core. On the first one, click the field, type the new name and press <b>Enter</b>. On the second one, click the field and pick that name from the list. Save each. The list's <b>5GC group</b> column shows which cores belong together.</li>
+            <li>Give the towers on the two cores different <b>TAC</b>s in their gNB profiles, so the UE knows it moved to a new area and tells the new AMF (a mobility registration update).</li>
+            <li>Deploy a gNB on each core with a free-ran-ue image that supports N2 handover, then try it as above.</li>
+          </Steps>
+          <Shot src={imgCoreGroup} alt="The 5GC group field of a core, open" marks={[
+            <>Click the field. Type a new group name here and press <b>Enter</b> to add it.</>,
+            <>A group another core already uses. Click it to pick it.</>,
+          ]} />
+          <p>Between towers of one core, the old tower hands the UE over directly (Xn). Between two AMFs it goes through the core (N2): the old AMF passes the UE to the new one. The event then says <i>Handed over from … to … over N2 (inter-AMF)</i>.</p>
           <h3>The settings, in plain words</h3>
           <p>Press <B>measurement settings</B> under Handover. The defaults are what real networks commonly use; you do not have to touch them.</p>
           <dl className={styles.glossary}>
