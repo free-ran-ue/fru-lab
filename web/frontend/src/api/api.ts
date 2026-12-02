@@ -79,6 +79,10 @@ export interface CoreNetwork {
     'n3Interface'?: string;
     'dns': Array<CoreDn>;
     /**
+     * Kind external - the 5GC this core belongs to. Cores with the same group are AMFs of one 5GC, so handover moves a UE between their gNBs over N2 (inter-AMF); within one core it stays Xn. Empty is a core of its own. 1-32 letters, digits, dots, dashes, underscores. Always empty for kind free5gc.
+     */
+    'group'?: string;
+    /**
      * Switched on, the core counts as part of the lab and the Overview draws it.
      */
     'enabled'?: boolean;

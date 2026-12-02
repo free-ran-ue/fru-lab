@@ -16,6 +16,7 @@ var (
 	reCoreName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}$`)
 	reDnn      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$`)
 	reIfName   = regexp.MustCompile(`^[A-Za-z0-9@._:-]{1,15}$`)
+	reGroup    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$`)
 )
 
 func isIPv4(s string) bool {
@@ -38,8 +39,14 @@ func normalizeCoreNetwork(n *model.CoreNetwork) *model.ErrorDetail {
 	if !reCoreName.MatchString(n.Name) {
 		return bad("name must be 1-32 letters, digits, spaces, dots, dashes or underscores, starting with a letter or digit")
 	}
+	n.Group = strings.TrimSpace(n.Group)
 	if n.IsFree5gc() {
+		// a free5GC fru-lab deploys is a 5GC of its own
+		n.Group = ""
 		return nil
+	}
+	if n.Group != "" && !reGroup.MatchString(n.Group) {
+		return bad("group must be 1-32 letters, digits, dots, dashes or underscores, starting with a letter or digit")
 	}
 	// an external core's slot (its xn network) is fru-lab's, assigned on
 	// save

@@ -4,10 +4,12 @@ import type { CoreNetwork, HostInterface } from '../../api'
 import { api, extractErrorMessage } from '../../apiClient'
 import { Button } from '../LabUi'
 import { ps } from '../profiles/parts'
+import GroupPicker from './GroupPicker'
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/
 const NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}$/
 const DNN = /^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/
+const GROUP = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/
 
 export const NEW_CORE: CoreNetwork = { name: '', kind: 'external', n2Ip: '', n2Interface: '', n3Ip: '', n3Interface: '', dns: [{ name: 'internet' }] }
 
@@ -22,6 +24,8 @@ interface Props {
   value: CoreNetwork
   // the other cores' names, for the unique-name check
   takenNames: string[]
+  // the 5GC groups the other cores use, to pick from
+  groups: string[]
   onSave: (n: CoreNetwork) => Promise<void>
 }
 
@@ -31,7 +35,7 @@ interface Props {
 // outside fru-lab (its name, the AMF's N2 address and the UPF's N3 address
 // with the host interface that reaches each, and one or more data
 // networks). Save sits on a bar at the top, like the gNB and UE config tabs.
-export default function CoreNetworkForm({ value, takenNames, onSave }: Props) {
+export default function CoreNetworkForm({ value, takenNames, groups, onSave }: Props) {
   const { t } = useTranslation('core')
   const { t: tc } = useTranslation()
   const [draft, setDraft] = useState<CoreNetwork>(value)
@@ -62,6 +66,8 @@ export default function CoreNetworkForm({ value, takenNames, onSave }: Props) {
     if (!IPV4.test((draft.n2Ip ?? '').trim())) problems.n2Ip = t('form.badIp')
     if (!IPV4.test((draft.n3Ip ?? '').trim())) problems.n3Ip = t('form.badIp')
     if (draft.dns.length === 0) problems.dns = t('form.needDn')
+    const group = (draft.group ?? '').trim()
+    if (group && !GROUP.test(group)) problems.group = t('form.badGroup')
   }
   const seen = new Set<string>()
   if (!free5gc) draft.dns.forEach((d, i) => {
@@ -78,7 +84,7 @@ export default function CoreNetworkForm({ value, takenNames, onSave }: Props) {
       // a new free5GC core is only its name; the backend fills in the rest
       await onSave(free5gc && isNew
         ? { name: draft.name.trim(), kind: 'free5gc', dns: [{ name: 'internet' }] }
-        : { ...draft, name: draft.name.trim(), dns: draft.dns.map((d) => ({ ...d, name: d.name.trim() })) })
+        : { ...draft, name: draft.name.trim(), group: free5gc ? undefined : (draft.group ?? '').trim() || undefined, dns: draft.dns.map((d) => ({ ...d, name: d.name.trim() })) })
     } catch {
       // the page shows the error
     } finally {
@@ -185,6 +191,11 @@ export default function CoreNetworkForm({ value, takenNames, onSave }: Props) {
           {ifaceField('n2Interface', t('form.n2Interface'))}
           {field('n3Ip', 'N3 IP (UPF)')}
           {ifaceField('n3Interface', t('form.n3Interface'))}
+          <div className={ps.field}>
+            <label htmlFor="core-group">{t('form.group')}</label>
+            <GroupPicker id="core-group" value={draft.group ?? ''} groups={groups} valid={(g) => GROUP.test(g)} onChange={(g) => set({ group: g || undefined })} />
+            <span className={ps.fieldHint}>{problems.group ?? t('form.groupHint')}</span>
+          </div>
         </div>
       </div>
       <div className={ps.section}>

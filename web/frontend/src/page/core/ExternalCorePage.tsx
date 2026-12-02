@@ -53,6 +53,7 @@ export default function ExternalCorePage() {
         <KV rows={[
           { k: 'N2 (AMF)', v: core.n2Interface ? `${core.n2Ip} · ${core.n2Interface}` : core.n2Ip },
           { k: 'N3 (UPF)', v: core.n3Interface ? `${core.n3Ip} · ${core.n3Interface}` : core.n3Ip },
+          { k: t('form.group'), v: core.group || '—' },
         ]} />
         <Actions><Button small onClick={() => navigate(`/core-network?core=${core.id}`)}>{tc('action.edit')}</Button></Actions>
       </Section>

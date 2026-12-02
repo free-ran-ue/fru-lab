@@ -1,0 +1,55 @@
+/* A core's 5GC group: pick a group in use or type a new one. */
+.wrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  max-height: 14rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.3125rem 0.625rem;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.active {
+  background: var(--accent-soft);
+}
+
+.add {
+  color: var(--accent-ink);
+}
+
+.none {
+  color: var(--muted);
+  font-family: inherit;
+}
+
+.check {
+  color: var(--accent-ink);
+}
+
+.hint {
+  padding: 0.3125rem 0.625rem;
+  color: var(--muted);
+  font-size: 0.6875rem;
+}

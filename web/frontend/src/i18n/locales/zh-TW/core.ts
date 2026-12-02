@@ -19,6 +19,7 @@ const core: Dict<typeof en> = {
   actionFailed: '核網操作失敗',
   list: {
     addNetwork: '+ 新增核網',
+    group: '5GC 群組',
     empty: '沒有核網。',
     listLabel: '核網列表',
     detailLabel: '核網詳細資訊',
@@ -116,6 +117,13 @@ const core: Dict<typeof en> = {
     remove: '移除',
     needOne: '核網至少需要一個',
     addDn: '+ 資料網路',
+    group: '5GC 群組',
+    groupHint: '選填。群組相同的核網是同一套 5GC 的不同 AMF：換手時 UE 會經由 N2 在它們的 gNB 之間移動（跨 AMF）。選「無」表示自成一套核網。可選既有群組，或輸入新名稱後按 Enter 新增',
+    badGroup: '1 到 32 個英文字母、數字、點、連字號或底線',
+    groupNone: '無',
+    groupAdd: '新增「{{name}}」',
+    groupPlaceholder: '選擇，或輸入新群組後按 Enter',
+    groupNoMatch: '沒有符合的群組',
   },
 }
 
