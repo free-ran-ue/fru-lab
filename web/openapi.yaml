@@ -1179,9 +1179,16 @@ paths:
           required: true
           schema:
             type: string
+      description: Deletes the profile, forgets its gNB instance (its stopped containers, working dir and macvlan networks) and releases its addresses, so it is not listed any more as a gNB with no profile.
       responses:
         '200':
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '409':
+          description: Conflict - the profile's gNB is running; stop it first
           content:
             application/json:
               schema:
@@ -1372,9 +1379,16 @@ paths:
           required: true
           schema:
             type: string
+      description: Deletes the profile and forgets its UE instance (its stopped container and working dir), so it is not listed any more as a UE with no profile.
       responses:
         '200':
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '409':
+          description: Conflict - the profile's UE is running; stop it first
           content:
             application/json:
               schema:

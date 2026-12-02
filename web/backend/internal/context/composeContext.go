@@ -1042,6 +1042,28 @@ func (c *composeContext) ListUeInstances() ([]string, error) {
 	return instances, nil
 }
 
+// RemoveUeInstance forgets UE instance instanceID: takes down whatever is
+// left of its compose project and removes its working dir, so it is no
+// longer listed (ListUeInstances lists every dir under <workDir>/ue). For a
+// UE whose profile is deleted; one never deployed has no dir and is a no-op.
+func (c *composeContext) RemoveUeInstance(ctx context.Context, instanceID string) error {
+	dir := c.ueWorkingDir(instanceID)
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		return nil
+	}
+	if project, err := c.loadUeProject(ctx, instanceID, nil, false); err == nil {
+		if err := c.service.Down(ctx, project.Name, api.DownOptions{Project: project}); err != nil {
+			return fmt.Errorf("failed to take down ue instance %s: %v", instanceID, err)
+		}
+	}
+	c.materializeMu.Lock()
+	defer c.materializeMu.Unlock()
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("failed to remove working dir %s: %v", dir, err)
+	}
+	return nil
+}
+
 // ueGnbFile holds the gNB target a UE instance was deployed onto.
 const ueGnbFile = "fru-lab-gnb"
 

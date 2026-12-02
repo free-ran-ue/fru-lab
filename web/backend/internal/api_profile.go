@@ -70,7 +70,7 @@ func (b *backend) handleGnbProfileRender(c *gin.Context) {
 }
 
 func (b *backend) handleGnbProfileDelete(c *gin.Context) {
-	detail := b.Processor.DeleteGnbProfile(c.Param("id"))
+	detail := b.Processor.DeleteGnbProfile(c.Request.Context(), c.Param("id"))
 	respond(c, model.ResponseDeployAction{Message: "Deleted"}, detail)
 }
 
@@ -98,7 +98,7 @@ func (b *backend) handleUeProfileRender(c *gin.Context) {
 }
 
 func (b *backend) handleUeProfileDelete(c *gin.Context) {
-	detail := b.Processor.DeleteUeProfile(c.Param("id"))
+	detail := b.Processor.DeleteUeProfile(c.Request.Context(), c.Param("id"))
 	respond(c, model.ResponseDeployAction{Message: "Deleted"}, detail)
 }
 
