@@ -6,7 +6,7 @@ require (
 	github.com/Alonza0314/logger-go/v2 v2.1.0
 	github.com/compose-spec/compose-go/v2 v2.17.0
 	github.com/containerd/errdefs v1.0.0
-	github.com/docker/cli v29.10.0+incompatible
+	github.com/docker/cli v29.10.1+incompatible
 	github.com/docker/compose/v5 v5.8.0
 	github.com/free-ran-ue/free-ran-ue/v2 v2.7.1
 	github.com/free-ran-ue/util v0.2.3
