@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/Alonza0314/logger-go/v2 v2.1.0
-	github.com/compose-spec/compose-go/v2 v2.17.0
+	github.com/compose-spec/compose-go/v2 v2.18.0
 	github.com/containerd/errdefs v1.0.0
 	github.com/docker/cli v29.10.1+incompatible
 	github.com/docker/compose/v5 v5.8.1
