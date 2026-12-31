@@ -10,7 +10,7 @@ require (
 	github.com/docker/compose/v5 v5.8.1
 	github.com/free-ran-ue/free-ran-ue/v2 v2.7.2
 	github.com/free-ran-ue/util v0.3.0
-	github.com/free5gc/openapi v1.3.0
+	github.com/free5gc/openapi v1.3.1
 	github.com/gin-gonic/gin v1.12.0
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/moby/moby/api v1.57.1
